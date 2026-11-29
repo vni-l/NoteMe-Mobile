@@ -23,7 +23,7 @@ class MarkdownDisplayTest {
         assertEquals("Título\n• lista\n│ frase", visible(raw, MarkdownDisplay(markdownSpans(raw))))
 
         val italic = requireNotNull(insertMarkdown("/", 0, MarkdownFormat.Italic))
-        val spans = markdownSpans(italic.text)
+        val spans = editingMarkdownSpans(italic.text, markdownSpans(italic.text), MenuMarkup.inserted(italic, MarkdownFormat.Italic))
         assertEquals("**", visible(italic.text, MarkdownDisplay(spans, italic.cursor, italic.cursor)))
         assertEquals("", visible(italic.text, MarkdownDisplay(spans)))
     }

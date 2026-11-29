@@ -44,6 +44,10 @@ private val block = Regex("^(#{1,6} |> |[-*+] |[0-9]+\\. )(.*)$", RegexOption.MU
 internal fun markdownSpans(text: String): List<MarkdownSpan> = buildList {
     for (match in block.findAll(text)) {
         val prefix = match.groups[1] ?: continue
+        val content = match.groupValues[2]
+        // A bare prefix or an unfinished checkbox remains ordinary manual input.
+        if (content.isBlank() || (prefix.value.first() in "-*+" &&
+                content in listOf("[", "[ ", "[ ]", "[x", "[X", "[x]", "[X]"))) continue
         val format = when (prefix.value.first()) {
             '#' -> MarkdownFormat.Heading
             '>' -> MarkdownFormat.Quote
@@ -69,7 +73,31 @@ internal fun markdownSpans(text: String): List<MarkdownSpan> = buildList {
                 if (boldIndex < bold.size && bold[boldIndex].range.first <= match.range.last) continue
             }
             val content = match.groups[1] ?: continue
+            if (content.value.isEmpty()) continue
+            var slash = match.range.first - 1
+            while (slash >= 0 && text[slash] == '\\') slash--
+            if ((match.range.first - slash - 1) % 2 != 0) continue
             add(MarkdownSpan(format, match.range.first, content.range.first, content.range.last + 1, match.range.last + 1))
         }
     }
 }
+
+
+/**
+ * The menu deliberately creates empty pairs. Keep only that exact insertion assisted until
+ * its first text change. Manual empty pairs stay literal, and completed content uses the parser.
+ * This is editor-session state and is never written into the Markdown file.
+ */
+internal data class MenuMarkup(val source: String, val span: MarkdownSpan) {
+    companion object {
+        fun inserted(edit: MarkdownInsertion, format: MarkdownFormat): MenuMarkup {
+            val start = edit.cursor - format.opening.length
+            return MenuMarkup(edit.text, MarkdownSpan(format, start, edit.cursor, edit.cursor,
+                edit.cursor + format.closing.length))
+        }
+    }
+}
+
+internal fun editingMarkdownSpans(
+    text: String, parsed: List<MarkdownSpan>, menu: MenuMarkup?,
+): List<MarkdownSpan> = if (menu?.source == text) parsed + menu.span else parsed

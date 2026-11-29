@@ -2,7 +2,22 @@
 
 Seu espaço pessoal para escrever, organizar ideias e conectar notas no Android. O NoteMe guarda o conteúdo no aparelho, funciona offline e permite levar seus arquivos em Markdown e ZIP para outros aplicativos.
 
-[Baixar o APK](https://github.com/vni-l/NoteMe-Mobile/releases/latest) · [Ver versões e correções](https://github.com/vni-l/NoteMe-Mobile/releases)
+[Baixar o preview 0.13.1](https://github.com/vni-l/NoteMe-Mobile/releases/tag/v0.13.1) · [Ver versões e correções](https://github.com/vni-l/NoteMe-Mobile/releases)
+
+## Beta, preview e versão oficial
+
+| Canal | Exemplo | Identificação no GitHub |
+| --- | --- | --- |
+| Beta de teste | NoteMe 0.13.1, 0.13.2 e seguintes | Preview no título e Pre-release |
+| Oficial estável | NoteMe 0.13, 0.14 e seguintes | Número com dois componentes |
+
+O último número de uma versão com três componentes identifica a sequência de testes daquela série. Assim, 0.13.1 e 0.13.2 são betas da série 0.13. A versão oficial aprovada dessa série será 0.13. As versões históricas com final zero, como 0.13.0, também foram classificadas como preview.
+
+Os APKs disponíveis até o momento pertencem ao canal de teste. Consulte [as versões publicadas](https://github.com/vni-l/NoteMe-Mobile/releases) para o APK e as correções de cada preview.
+
+O nome exibido pelo Android e nos Ajustes acompanha essa numeração. O identificador do aplicativo é `com.local.notedesk.android`. O contador interno `versionCode` aumenta a cada atualização, inclusive ao promover uma beta para oficial. A 0.13.1 usa o contador 30. Atualizar exige o mesmo identificador, o mesmo certificado e um contador superior ao da versão instalada.
+
+A [convenção completa](VERSOES.md) também descreve as pastas locais Beta-teste e Estável-oficial.
 
 ## Um editor que acompanha a escrita
 
@@ -54,7 +69,7 @@ O projeto usa Kotlin, Jetpack Compose e Material 3. Prepare JDK 21, Android SDK 
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-O APK versionado fica em `app/build/outputs/updates/NoteMe-<versão>.apk`. No Windows, use `gradlew.bat`. A primeira compilação baixa as dependências. A instalação via ADB requer um aparelho autorizado ou emulador.
+O APK de teste fica em `Beta-teste/NoteMe-<versão>.apk`. Versões oficiais usam a pasta `Estável-oficial`. Consulte [a convenção de versões](VERSOES.md) para a numeração e a organização dos arquivos. No Windows, use `gradlew.bat`. A primeira compilação baixa as dependências. A instalação via ADB requer um aparelho autorizado ou emulador.
 
 ## Estrutura do código
 

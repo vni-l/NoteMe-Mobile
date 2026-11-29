@@ -12,8 +12,8 @@ android {
         applicationId = "com.local.notedesk.android"
         minSdk = 26
         targetSdk = 37
-        versionCode = 28
-        versionName = "0.13.0"
+        versionCode = 30
+        versionName = "0.13.1"
         resValue("string", "app_version", requireNotNull(versionName))
     }
 
@@ -38,9 +38,14 @@ dependencies {
 }
 
 val updateVersion = requireNotNull(android.defaultConfig.versionName)
+require(updateVersion.matches(Regex("""[0-9]+\.[0-9]+(?:\.[0-9]+)?"""))) {
+    "Use duas partes para versões oficiais ou três para versões de teste."
+}
+val distributionFolder = if (updateVersion.count { it == '.' } == 2) "Beta-teste" else "Estável-oficial"
+
 tasks.register<Copy>("packageUpdate") {
     dependsOn("assembleDebug")
     from(layout.buildDirectory.file("outputs/apk/debug/app-debug.apk"))
-    into(layout.buildDirectory.dir("outputs/updates"))
+    into(layout.projectDirectory.dir("../$distributionFolder"))
     rename { "NoteMe-$updateVersion.apk" }
 }

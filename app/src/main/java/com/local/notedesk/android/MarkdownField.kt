@@ -159,7 +159,9 @@ internal fun MarkdownField(
     }
     val raw = editor.text
     val parser = remember { EditorMarkdownParser() }
-    val spans = remember(raw) { parser.parse(raw) }
+    var menuMarkup by remember { mutableStateOf<MenuMarkup?>(null) }
+    val parsed = remember(raw) { parser.parse(raw) }
+    val spans = remember(raw, parsed, menuMarkup) { editingMarkdownSpans(raw, parsed, menuMarkup) }
     val range = if (focused && cursorVisible) editor.composition ?: editor.selection else null
     val active = remember(spans, range) { activeMarkdownSpans(spans, range?.min ?: -1, range?.max ?: -1) }
     val display = remember(spans, active) { MarkdownDisplay(spans, active) }
@@ -220,6 +222,7 @@ internal fun MarkdownField(
                     )
                     if (deletion != null) {
                         slash = null
+                        menuMarkup = null
                         editor = TextFieldValue(deletion.text, selection = TextRange(deletion.cursor))
                         onChange(deletion.text)
                         return@BasicTextField
@@ -230,7 +233,10 @@ internal fun MarkdownField(
                     next.text.getOrNull(cursor - 2) != '\\'
                 slash = if (insertedSlash) cursor - 1 else null
                 editor = next
-                if (next.text != previous.text) onChange(next.text)
+                if (next.text != previous.text) {
+                    menuMarkup = null
+                    onChange(next.text)
+                }
             },
             modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp)
                 .bringIntoViewRequester(revealCursor)
@@ -316,6 +322,7 @@ internal fun MarkdownField(
                                         slash = null
                                         val edit = index?.let { insertMarkdown(editor.text, it, format) }
                                         if (edit != null) {
+                                            menuMarkup = MenuMarkup.inserted(edit, format)
                                             editor = TextFieldValue(edit.text, selection = TextRange(edit.cursor))
                                             onChange(edit.text)
                                         }
