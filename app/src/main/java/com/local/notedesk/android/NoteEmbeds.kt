@@ -1,0 +1,123 @@
+package com.local.notedesk.android
+
+import java.util.UUID
+
+internal enum class EmbedKind { Image, Note }
+internal data class NoteEmbed(val kind: EmbedKind, val id: UUID)
+
+private const val UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+private val embedPattern = Regex("!\\[Imagem]\\(attachments/($UUID_PATTERN)\\.jpg\\)|\\[Nota vinculada]\\(($UUID_PATTERN)\\.md\\)")
+
+internal fun noteEmbeds(text: String): Sequence<NoteEmbed> = embedPattern.findAll(text).map {
+    val image = it.groups[1]?.value
+    NoteEmbed(if (image != null) EmbedKind.Image else EmbedKind.Note, UUID.fromString(image ?: it.groupValues[2]))
+}
+
+internal fun insertEmbed(text: String, slash: Int, embed: NoteEmbed): MarkdownInsertion? {
+    if (text.getOrNull(slash) != '/') return null
+    val reference = when (embed.kind) {
+        EmbedKind.Image -> "![Imagem](attachments/${embed.id}.jpg)"
+        EmbedKind.Note -> "[Nota vinculada](${embed.id}.md)"
+    }
+    val prefix = if (slash > 0 && text[slash - 1] != '\n') "\n" else ""
+    val inserted = "$prefix$reference\n"
+    return MarkdownInsertion(text.replaceRange(slash, slash + 1, inserted), slash + inserted.length)
+}
+
+private val taskPattern = """- \[([ xX])\] ([^\r\n]*)"""
+private val editorBlock = Regex("^(?:${embedPattern.pattern}|$taskPattern)(?=\n|$)", RegexOption.MULTILINE)
+
+internal fun insertTask(text: String, slash: Int): MarkdownInsertion? {
+    if (text.getOrNull(slash) != '/') return null
+    val prefix = if (slash > 0 && text[slash - 1] != '\n') "\n" else ""
+    val marker = "$prefix- [ ] "
+    return MarkdownInsertion(text.replaceRange(slash, slash + 1, "$marker\n"), slash + marker.length)
+}
+
+internal data class EditorTask(
+    val start: Int,
+    val end: Int,
+    val textStart: Int,
+    val textEnd: Int,
+    val checked: Boolean,
+) {
+    val checkOffset get() = start + 3
+}
+
+internal data class EditorText(val key: String, val start: Int, val end: Int)
+internal data class EditorAttachment(val key: String, val start: Int, val end: Int, val embed: NoteEmbed)
+internal data class EditorSection(
+    val text: EditorText,
+    val attachment: EditorAttachment? = null,
+    val task: EditorTask? = null,
+) {
+    val hasBlock get() = attachment != null || task != null
+}
+
+internal fun editorSections(body: String): List<EditorSection> {
+    if (!body.contains("![Imagem](") && !body.contains("[Nota vinculada](") && !body.contains("- [")) {
+        return listOf(EditorSection(EditorText("start", 0, body.length)))
+    }
+    val occurrences = mutableMapOf<NoteEmbed, Int>()
+    val sections = mutableListOf<EditorSection>()
+    var taskIndex = 0
+    var start = 0
+    var textKey = "start"
+    for (match in editorBlock.findAll(body)) {
+        val from = match.range.first
+        val to = match.range.last + 1
+        val end = if (body.getOrNull(to) == '\n') to + 1 else to
+        val textEnd = if (from > start) from - 1 else from
+        val precedingText = EditorText(textKey, start, textEnd)
+        val marker = match.groups[3]
+        if (marker != null) {
+            sections += EditorSection(precedingText, task = EditorTask(from, end, from + 6, to, marker.value != " "))
+            textKey = "after-task-${taskIndex++}"
+        } else {
+            val image = match.groups[1]?.value
+            val embed = NoteEmbed(if (image != null) EmbedKind.Image else EmbedKind.Note, UUID.fromString(image ?: match.groupValues[2]))
+            val occurrence = (occurrences[embed] ?: 0) + 1
+            occurrences[embed] = occurrence
+            val key = "${embed.kind}-${embed.id}-$occurrence"
+            sections += EditorSection(precedingText, EditorAttachment(key, from, end, embed))
+            textKey = "after-$key"
+        }
+        start = end
+    }
+    sections += EditorSection(EditorText(textKey, start, body.length))
+    return sections
+}
+
+internal fun latestPendingTasks(body: String): List<String> {
+    if (!body.contains("- [ ] ")) return emptyList()
+    val latest = ArrayDeque<String>(3)
+    for (section in editorSections(body)) {
+        val task = section.task ?: continue
+        if (task.checked) continue
+        val text = body.substring(task.textStart, task.textEnd).trim()
+        if (text.isEmpty()) continue
+        if (latest.size == 3) latest.removeFirst()
+        latest.addLast(text)
+    }
+    return latest.reversed()
+}
+
+internal fun noteExcerpt(body: String, limit: Int): String = buildString {
+    for (section in editorSections(body)) {
+        val part = section.text
+        append(body, part.start, minOf(part.end, part.start + (limit - length)))
+        if (length >= limit) break
+        if (section.hasBlock && isNotEmpty() && last() != '\n') append('\n')
+    }
+}.trim()
+
+internal fun latestImageEmbeds(body: String): List<NoteEmbed> {
+    val latest = ArrayDeque<NoteEmbed>(3)
+    for (embed in noteEmbeds(body)) {
+        if (embed.kind != EmbedKind.Image) continue
+        latest.remove(embed)
+        if (latest.size == 3) latest.removeFirst()
+        latest.addLast(embed)
+    }
+    return latest.reversed()
+}

@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">NoteMe</string>
+    <style name="Theme.NoteDesk" parent="android:style/Theme.Material.Light.NoActionBar" />
+</resources>
