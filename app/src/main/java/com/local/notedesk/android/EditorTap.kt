@@ -49,8 +49,11 @@ internal fun Modifier.redirectBlankEditorTaps(
                 up.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis
             ) {
                 up.consume()
-                if (local) currentPlacement?.invoke(lines.getOffsetForPosition(point))
-                else currentAction()
+                when {
+                    editing && below -> Unit // A tap below the layout has no local insertion point.
+                    local -> currentPlacement?.invoke(lines.getOffsetForPosition(point))
+                    else -> currentAction()
+                }
             }
         }
     }

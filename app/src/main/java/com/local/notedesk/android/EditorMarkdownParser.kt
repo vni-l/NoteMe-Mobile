@@ -19,9 +19,12 @@ internal class EditorMarkdownParser {
             val end = if (suffixLine < 0) text.length else suffixLine + 1
             val shift = text.length - old.length
             val oldEnd = end - shift
-            buildList {
+            val changed = markdownSpans(text.substring(start, end))
+            // Typing on a plain trailing line leaves every prior style and offset valid.
+            if (end == text.length && changed.isEmpty() && spans.none { it.end > start }) spans
+            else buildList {
                 for (span in spans) if (span.end <= start) add(span)
-                for (span in markdownSpans(text.substring(start, end))) add(span.shiftBy(start))
+                for (span in changed) add(span.shiftBy(start))
                 for (span in spans) if (span.start >= oldEnd) add(span.shiftBy(shift))
             }
         }

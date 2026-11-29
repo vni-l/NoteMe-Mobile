@@ -4,7 +4,7 @@ NoteMe-Mobile é um aplicativo Android de notas locais, escrito em Kotlin com Je
 
 ## Instalação
 
-Baixe o APK da versão 0.12.1 na página de releases. O aplicativo suporta Android 8.0 ou posterior. O APK disponibilizado é uma build de depuração assinada com a chave de desenvolvimento do projeto.
+Baixe o APK na [página de releases do NoteMe](https://github.com/vni-l/NoteMe-Mobile/releases/latest). O aplicativo suporta Android 8.0 ou posterior. O APK disponibilizado é uma build de depuração assinada com a chave de desenvolvimento do projeto.
 
 ## Usar o app
 
@@ -14,6 +14,7 @@ Na primeira abertura, avance pela seta nas três telas sobre escrita, Biblioteca
 - Deslize abaixo da busca ou toque nos indicadores para alternar entre **Recentes** e **Biblioteca**. Na Biblioteca, use **Nova pasta**, toque numa pasta para expandi-la e segure uma nota para movê-la. Ao excluir uma pasta, suas notas voltam à lista **Sem pasta**.
 - Segure uma página na tela inicial para fixar, desafixar ou apagar. A exclusão pede confirmação. Com a busca em foco e o teclado aberto, use os filtros por nome ou conteúdo.
 - Digite `/` no corpo da nota. **Formatação** inclui estilos Markdown e tarefas com caixas de seleção. **Anexo** inclui fotos e prévias de outras notas. O menu usa ícones ao lado dos nomes das ações.
+- Ao escolher um estilo de texto no menu, o cursor já fica entre os marcadores. Para desfazer o estilo, apague um caractere da marcação. O texto permanece.
 - Toque em uma prévia vinculada para ler o conteúdo em uma janela rolável. Dois toques dentro da prévia abrem a nota completa. Use **Voltar** para retomar a nota que continha o vínculo. Toque em uma foto dentro da nota para ampliá-la em um diálogo. Toque fora da imagem ou use **Voltar** para fechar. Segure uma foto ou vínculo para remover a referência.
 - Use **Ajustes → Perfil → Editar nome, foto e cor de fundo** para personalizar a tela inicial. Os ajustes de tema ficam em **Aparência**, e a importação e a exportação ficam em **Arquivos**.
 

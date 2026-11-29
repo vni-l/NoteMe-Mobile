@@ -54,6 +54,26 @@ internal data class EditorSection(
     val hasBlock get() = attachment != null || task != null
 }
 
+/** Text after the last embedded block can grow without reparsing all previous attachments. */
+internal class EditorSectionIndex {
+    private var previous = ""
+    private var sections = emptyList<EditorSection>()
+
+    fun parse(body: String): List<EditorSection> {
+        val tail = sections.lastOrNull()?.text
+        sections = if (tail != null && tail.start > 0 && body.length >= tail.start &&
+            body[tail.start - 1] == '\n' && previous.regionMatches(0, body, 0, tail.start) &&
+            body.indexOf("![Imagem](", tail.start) < 0 && body.indexOf("[Nota vinculada](", tail.start) < 0 &&
+            body.indexOf("- [", tail.start) < 0
+        ) {
+            if (body.length == previous.length) sections else
+                sections.dropLast(1) + EditorSection(tail.copy(end = body.length))
+        } else editorSections(body)
+        previous = body
+        return sections
+    }
+}
+
 internal fun editorSections(body: String): List<EditorSection> {
     if (!body.contains("![Imagem](") && !body.contains("[Nota vinculada](") && !body.contains("- [")) {
         return listOf(EditorSection(EditorText("start", 0, body.length)))

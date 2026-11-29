@@ -28,11 +28,20 @@ class MarkdownDisplayTest {
         assertEquals("", visible(italic.text, MarkdownDisplay(spans)))
     }
 
-    @Test fun backspaceAfterHiddenClosingMarkerKeepsMarkdownWellFormed() {
-        assertEquals(MarkdownInsertion("**a**", 3),
-            backspaceAfterMarkdown("**ab**", markdownSpans("**ab**"), 6, "**ab*", 5))
-        assertEquals(MarkdownInsertion("", 0),
-            backspaceAfterMarkdown("**😀**", markdownSpans("**😀**"), 6, "**😀*", 5))
+    @Test fun deletingAnyDelimiterUnwrapsTheStyleAndPreservesItsContent() {
+        for (format in MarkdownFormat.entries) {
+            val raw = format.opening + "ação😀" + format.closing
+            val spans = markdownSpans(raw)
+            for (i in raw.indices) {
+                val next = raw.removeRange(i, i + 1)
+                for ((start, end) in listOf(i to i, i + 1 to i + 1, i to i + 1)) {
+                    val edit = removeDeletedMarkup(raw, spans, start, end, next, i)
+                    if (i < format.opening.length || i >= raw.length - format.closing.length) {
+                        assertEquals(MarkdownInsertion("ação😀", if (i < format.opening.length) 0 else "ação😀".length), edit)
+                    } else assertNull(edit)
+                }
+            }
+        }
     }
 
     private fun visible(text: String, display: MarkdownDisplay) = buildString {

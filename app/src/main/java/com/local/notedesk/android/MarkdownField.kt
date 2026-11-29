@@ -163,7 +163,8 @@ internal fun MarkdownField(
     val range = if (focused && cursorVisible) editor.composition ?: editor.selection else null
     val active = remember(spans, range) { activeMarkdownSpans(spans, range?.min ?: -1, range?.max ?: -1) }
     val display = remember(spans, active) { MarkdownDisplay(spans, active) }
-    val presented = remember(raw, spans, display, colors) { presentMarkdown(raw, spans, display, colors) }
+    val styles = remember(spans, display, colors) { markdownStyles(spans, display, colors) }
+    val presented = remember(raw, display, styles) { presentMarkdown(raw, display, styles) }
     val transformation = remember(raw, display, presented) {
         VisualTransformation { original ->
             if (original.text != raw) {
@@ -209,13 +210,13 @@ internal fun MarkdownField(
             onValueChange = { next ->
                 val previous = editor
                 val cursor = next.selection.end
-                if (previous.selection.collapsed && next.selection.collapsed &&
+                if (next.selection.collapsed &&
                     previous.composition == null && next.composition == null &&
                     next.text.length == previous.text.length - 1
                 ) {
                     val previousSpans = if (previous.text == raw) spans else markdownSpans(previous.text)
-                    val deletion = backspaceAfterMarkdown(
-                        previous.text, previousSpans, previous.selection.end, next.text, cursor,
+                    val deletion = removeDeletedMarkup(
+                        previous.text, previousSpans, previous.selection.min, previous.selection.max, next.text, cursor,
                     )
                     if (deletion != null) {
                         slash = null

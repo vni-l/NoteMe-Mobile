@@ -98,6 +98,43 @@ class UpdateSafetyTest {
         }
     }
 
+    @Test fun largeFormattedPageWithPhotoSurvivesEditingAndPortableExport() {
+        val line = "Leitura **forte** e <u>sublinhada</u> com ação e 🌿.\n"
+        val half = line.repeat(1400)
+        val initial = half + "/" + half
+        assertTrue(initial.length > 100_000)
+        val parser = EditorMarkdownParser()
+        parser.parse(initial)
+        val updated = requireNotNull(insertEmbed(initial, half.length, NoteEmbed(EmbedKind.Image, photo))).text
+        val index = EditorSectionIndex()
+        assertEquals(1, index.parse(updated).count { it.attachment != null })
+        for (body in listOf(updated + "a", updated + "b", updated + "\n- [ ] tarefa", updated, initial)) {
+            assertEquals(editorSections(body), index.parse(body))
+        }
+        val marked = requireNotNull(insertMarkdown(updated + "/", updated.length, MarkdownFormat.Strike))
+        val typed = marked.text.replaceRange(marked.cursor, marked.cursor, "fim")
+        val spans = parser.parse(typed)
+        val display = MarkdownDisplay(spans)
+        val rendered = presentMarkdown(typed, spans, display, androidx.compose.material3.lightColorScheme())
+        assertTrue(rendered.text.endsWith("fim"))
+        assertFalse(rendered.text.contains("**"))
+        val plain = requireNotNull(removeDeletedMarkup(typed, spans, typed.length, typed.length,
+            typed.dropLast(1), typed.lastIndex)).text
+        assertEquals(updated + "fim", plain)
+        val note = store.save(Note(title = "Extensa", body = plain))
+        assertEquals(plain, store.list().notes.single().body)
+        Files.createDirectories(photos)
+        val imageFile = photos.resolve("$photo.jpg").toFile()
+        javax.imageio.ImageIO.write(java.awt.image.BufferedImage(12, 8, java.awt.image.BufferedImage.TYPE_INT_RGB), "jpg", imageFile)
+        val jpeg = imageFile.readBytes()
+        val zip = root.resolve("externo.zip")
+        assertFalse(prepareArchive(zip, store, photos).partial)
+        ZipFile(zip.toFile()).use { archive ->
+            assertEquals("# Extensa\n\n" + plain, archive.getInputStream(archive.getEntry("${note.id}.md")).bufferedReader(Charsets.UTF_8).readText())
+            assertArrayEquals(jpeg, archive.getInputStream(archive.getEntry("attachments/$photo.jpg")).readBytes())
+        }
+    }
+
     @Test fun incrementalFormattingAgreesWithFullParseAcrossLineEdits() {
         val parser = EditorMarkdownParser()
         val random = Random(707)

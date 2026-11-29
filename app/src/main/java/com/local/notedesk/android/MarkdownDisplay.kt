@@ -62,26 +62,25 @@ internal class MarkdownDisplay(spans: List<MarkdownSpan>, val active: Set<Markdo
     }
 }
 
-// IMEs issue a deletion against the raw text. At a hidden closing marker,
-// backspace should delete the preceding visible character, leaving valid Markdown.
-internal fun backspaceAfterMarkdown(
-    text: String,
-    spans: List<MarkdownSpan>,
-    cursor: Int,
-    nextText: String,
-    nextCursor: Int,
+// IMEs report the resulting text and cursor for Backspace, Delete and a one-character selection.
+internal fun removeDeletedMarkup(
+    text: String, spans: List<MarkdownSpan>, selectionStart: Int, selectionEnd: Int,
+    nextText: String, deletedAt: Int,
 ): MarkdownInsertion? {
-    if (cursor <= 0 || nextCursor != cursor - 1 || nextText.length != text.length - 1) return null
-    val span = spans.firstOrNull { !it.format.isBlock && it.end == cursor } ?: return null
-    if (!nextText.regionMatches(0, text, 0, cursor - 1) ||
-        !nextText.regionMatches(nextCursor, text, cursor, text.length - cursor)) return null
-    if (span.contentStart == span.contentEnd) {
-        return MarkdownInsertion(text.removeRange(span.start, span.end), span.start)
+    if (nextText.length != text.length - 1 || deletedAt !in text.indices) return null
+    if (selectionStart == selectionEnd) {
+        if (selectionStart != deletedAt && selectionStart != deletedAt + 1) return null
+    } else if (selectionStart != deletedAt || selectionEnd != deletedAt + 1) return null
+    val span = spans.firstOrNull {
+        deletedAt in it.start until it.contentStart || deletedAt in it.contentEnd until it.end
+    } ?: return null
+    if (!nextText.regionMatches(0, text, 0, deletedAt) ||
+        !nextText.regionMatches(deletedAt, text, deletedAt + 1, nextText.length - deletedAt)) return null
+    val plain = buildString {
+        append(text, 0, span.start)
+        append(text, span.contentStart, span.contentEnd)
+        append(text, span.end, text.length)
     }
-    val deleteFrom = text.offsetByCodePoints(span.contentEnd, -1)
-    return if (deleteFrom == span.contentStart) {
-        MarkdownInsertion(text.removeRange(span.start, span.end), span.start)
-    } else {
-        MarkdownInsertion(text.removeRange(deleteFrom, span.contentEnd), deleteFrom)
-    }
+    val cursor = if (deletedAt < span.contentStart) span.start else span.start + span.contentEnd - span.contentStart
+    return MarkdownInsertion(plain, cursor)
 }

@@ -584,12 +584,9 @@ internal fun rememberNoteDate(note: Note): String? = remember(note.createdAt, no
 
 private val noteCardDate = DateTimeFormatter.ofPattern("dd/MM/yy", Locale.ROOT)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun rememberKeyboardVisible(): Boolean {
-    val ime = WindowInsets.ime
-    val density = LocalDensity.current
-    return remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }.value
-}
+private fun rememberKeyboardVisible(): Boolean = WindowInsets.isImeVisible
 
 @Composable
 private fun NoteEditor(

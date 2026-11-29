@@ -8,7 +8,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -22,23 +21,35 @@ internal fun presentMarkdown(
     spans: List<MarkdownSpan>,
     display: MarkdownDisplay,
     colors: ColorScheme,
-): AnnotatedString = buildAnnotatedString {
-    var from = 0
-    for (marker in display.markers) {
-        append(text, from, marker.start)
-        append(marker.replacement)
-        from = marker.end
-    }
-    append(text, from, text.length)
+): AnnotatedString = presentMarkdown(text, display, markdownStyles(spans, display, colors))
 
+internal fun presentMarkdown(
+    text: String, display: MarkdownDisplay, styles: List<AnnotatedString.Range<SpanStyle>>,
+): AnnotatedString {
+    val visible = if (display.markers.isEmpty()) text else buildString(text.length) {
+        var from = 0
+        for (marker in display.markers) {
+            append(text, from, marker.start)
+            append(marker.replacement)
+            from = marker.end
+        }
+        append(text, from, text.length)
+    }
+    return AnnotatedString(visible, styles)
+}
+
+internal fun markdownStyles(
+    spans: List<MarkdownSpan>, display: MarkdownDisplay, colors: ColorScheme,
+): List<AnnotatedString.Range<SpanStyle>> = buildList {
     fun style(style: SpanStyle, start: Int, end: Int) {
         val a = display.originalToVisible(start)
         val b = display.originalToVisible(end)
-        if (a < b) addStyle(style, a, b)
+        if (a < b) add(AnnotatedString.Range(style, a, b))
     }
     val markerStyle = SpanStyle(color = colors.onSurfaceVariant.copy(alpha = 0.55f))
+    val emphasisStyles = arrayOfNulls<SpanStyle>(MarkdownFormat.entries.size)
     for (span in spans) {
-        val emphasis = when (span.format) {
+        val emphasis = emphasisStyles[span.format.ordinal] ?: when (span.format) {
             MarkdownFormat.Bold -> SpanStyle(fontWeight = FontWeight.Bold)
             MarkdownFormat.Heading -> SpanStyle(fontWeight = FontWeight.Bold, fontSize = 1.17.em)
             MarkdownFormat.Italic, MarkdownFormat.Quote -> SpanStyle(fontStyle = FontStyle.Italic)
@@ -46,10 +57,12 @@ internal fun presentMarkdown(
             MarkdownFormat.Strike -> SpanStyle(textDecoration = TextDecoration.LineThrough)
             MarkdownFormat.Code -> SpanStyle(fontFamily = FontFamily.Monospace, background = colors.surfaceContainer)
             MarkdownFormat.Bullet -> SpanStyle()
-        }
+        }.also { emphasisStyles[span.format.ordinal] = it }
         style(emphasis, span.contentStart, span.contentEnd)
-        style(markerStyle, span.start, span.contentStart)
-        style(markerStyle, span.contentEnd, span.end)
+        if (span in display.active || span.format == MarkdownFormat.Quote || span.format == MarkdownFormat.Bullet) {
+            style(markerStyle, span.start, span.contentStart)
+            style(markerStyle, span.contentEnd, span.end)
+        }
     }
 }
 

@@ -68,16 +68,18 @@ internal fun EmbeddedEditor(
     onBodyFocused: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val sections = remember(draft.body) { editorSections(draft.body) }
+    val sectionIndex = remember(draft.id) { EditorSectionIndex() }
+    val sections = remember(draft.body) { sectionIndex.parse(draft.body) }
     val list = rememberLazyListState()
     var viewportHeight by remember { mutableIntStateOf(0) }
     var focusAt by remember { mutableStateOf<Int?>(null) }
     var viewingImage by remember(draft.id) { mutableStateOf<NoteEmbed?>(null) }
     val showImage: (NoteEmbed) -> Unit = { viewingImage = it }
+    val editingNow by rememberUpdatedState(cursorVisible)
     val focusEnd = remember(draft.id, model) {
         {
             val current = model.ui.value.draft
-            if (current?.id == draft.id) focusAt = current.body.length
+            if (!editingNow && current?.id == draft.id) focusAt = current.body.length
         }
     }
     val target = focusAt
