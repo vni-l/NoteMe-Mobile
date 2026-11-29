@@ -1,42 +1,73 @@
-# NoteMe-Mobile
+# NoteMe Mobile
 
-NoteMe-Mobile é um aplicativo Android de notas locais, escrito em Kotlin com Jetpack Compose. As notas ficam no dispositivo e podem ser exportadas como Markdown ou ZIP. Este repositório contém o código do aplicativo Android.
+Seu espaço pessoal para escrever, organizar ideias e conectar notas no Android. O NoteMe guarda o conteúdo no aparelho, funciona offline e permite levar seus arquivos em Markdown e ZIP para outros aplicativos.
 
-## Instalação
+[Baixar o APK](https://github.com/vni-l/NoteMe-Mobile/releases/latest) · [Ver versões e correções](https://github.com/vni-l/NoteMe-Mobile/releases)
 
-Baixe o APK na [página de releases do NoteMe](https://github.com/vni-l/NoteMe-Mobile/releases/latest). O aplicativo suporta Android 8.0 ou posterior. O APK disponibilizado é uma build de depuração assinada com a chave de desenvolvimento do projeto.
+## Um editor que acompanha a escrita
 
-## Usar o app
+Digite `/` para abrir o menu de ferramentas. Escolha **Formatação** para negrito, itálico, sublinhado, riscado, código em linha, títulos, citações, listas e tarefas. Em **Anexo**, adicione uma foto ou uma prévia de outra nota.
 
-Na primeira abertura, avance pela seta nas três telas sobre escrita, Biblioteca e arquivos. Na etapa final, escolha o nome e, se quiser, uma foto de perfil. As dicas sobre as ações da lista e a Biblioteca aparecem uma vez após o setup inicial. A dica do menu de ferramentas aparece ao focar o conteúdo da primeira nota criada.
+- **Comece a escrever dentro do estilo.** Ao escolher negrito, o editor insere os dois pares de asteriscos e posiciona o cursor entre eles. O estilo aparece enquanto você escreve.
+- **Desfaça a formatação com uma exclusão.** Em `~~texto~~`, apagar um dos tis remove os quatro e conserva `texto`. A regra também cobre os delimitadores dos outros estilos reconhecidos e os prefixos de título, citação e lista.
+- **Leia o texto formatado.** Os marcadores ficam ocultos fora do trecho ativo e reaparecem quando você volta a editá-lo.
+- **Misture texto e anexos.** Fotos, tarefas e cartões de notas aparecem no corpo da página. Você pode continuar escrevendo abaixo deles.
+- **Navegue entre ideias.** Toque num cartão para ler uma prévia rolável. Dois toques na prévia abrem a nota completa. Voltar retoma a página de origem.
+- **Veja suas fotos.** Toque para ampliar em um diálogo e segure para remover a referência.
+- **Acompanhe tarefas.** Marcar uma caixa risca sua descrição. A nota em destaque mostra até três tarefas pendentes.
 
-- Crie uma **Nova página**. As alterações são salvas automaticamente e a tela inicial destaca a página mais recente.
-- Deslize abaixo da busca ou toque nos indicadores para alternar entre **Recentes** e **Biblioteca**. Na Biblioteca, use **Nova pasta**, toque numa pasta para expandi-la e segure uma nota para movê-la. Ao excluir uma pasta, suas notas voltam à lista **Sem pasta**.
-- Segure uma página na tela inicial para fixar, desafixar ou apagar. A exclusão pede confirmação. Com a busca em foco e o teclado aberto, use os filtros por nome ou conteúdo.
-- Digite `/` no corpo da nota. **Formatação** inclui estilos Markdown e tarefas com caixas de seleção. **Anexo** inclui fotos e prévias de outras notas. O menu usa ícones ao lado dos nomes das ações.
-- Ao escolher um estilo de texto no menu, o cursor já fica entre os marcadores. Para desfazer o estilo, apague um caractere da marcação. O texto permanece.
-- Toque em uma prévia vinculada para ler o conteúdo em uma janela rolável. Dois toques dentro da prévia abrem a nota completa. Use **Voltar** para retomar a nota que continha o vínculo. Toque em uma foto dentro da nota para ampliá-la em um diálogo. Toque fora da imagem ou use **Voltar** para fechar. Segure uma foto ou vínculo para remover a referência.
-- Use **Ajustes → Perfil → Editar nome, foto e cor de fundo** para personalizar a tela inicial. Os ajustes de tema ficam em **Aparência**, e a importação e a exportação ficam em **Arquivos**.
+A remoção automática de marcação atua sobre estilos reconhecidos e exclusões de um caractere com a composição do teclado encerrada. O editor realça o conjunto de formatos oferecido pelo menu.
 
-## Compilar
+## Organize e personalize
 
-Use JDK 21 e Android SDK Platform 37 com Build-Tools 36.0.0. Configure `JAVA_HOME` e `ANDROID_HOME` para a instalação local. O projeto inclui o Gradle Wrapper 9.3.1 e usa Android Gradle Plugin 9.1.1. O primeiro build baixa as dependências. O aplicativo suporta Android 8.0 (API 26) ou posterior.
+**Recentes** reúne as páginas pela última alteração. A nota mais recente recebe uma prévia maior, miniaturas de até três fotos e um contador para as demais. Segure uma nota para fixá-la no destaque ou apagá-la com confirmação.
+
+Deslize abaixo da busca para abrir a **Biblioteca**. Crie pastas, expanda uma delas para consultar suas notas e segure uma página para movê-la. Excluir uma pasta devolve suas notas à lista Sem pasta. A busca permite filtrar por título ou conteúdo enquanto o campo está em edição.
+
+No primeiro acesso, o app apresenta suas ferramentas e permite escolher nome, foto de perfil e fundo. Essas opções também ficam em **Ajustes → Perfil**. Os fundos Original, Sálvia, Areia, Névoa azul e Lavanda possuem variantes para os temas claro e escuro.
+
+## Seus arquivos
+
+O salvamento automático mantém um checkpoint de recuperação e grava cada página por substituição atômica, verificando a revisão antes de sobrescrever. Se houver conflito, o editor oferece salvar a edição como uma nova nota. O rodapé informa alterações pendentes, salvamento e falhas.
+
+Cada nota tem um ID próprio. Títulos iguais podem coexistir, e mudar o título conserva a identidade da página e seus vínculos. Uma nota pode conter apenas título ou apenas corpo. Esvaziar os dois remove a página salva.
+
+- **Exportar uma nota** gera Markdown UTF-8.
+- **Exportar todas** gera um ZIP com os Markdown e suas imagens. Uma cópia parcial pede confirmação quando existem notas ilegíveis ou fotos ausentes.
+- **Importar Markdown** aceita arquivos UTF-8 de até 4 MiB e cria uma nova nota.
+- Para abrir fotos e vínculos em outro leitor, extraia o ZIP preservando os nomes dos arquivos e a pasta `attachments/`.
+
+A organização da Biblioteca e as datas locais de criação ficam no dispositivo. A restauração de ZIP no Android está pendente. Sublinhado usa HTML, e tarefas e riscado dependem das extensões aceitas pelo leitor externo. Fotos removidas passam por uma carência de pelo menos sete dias e uma nova checagem de referências antes da limpeza.
+
+## Instalar
+
+Baixe o APK na página de releases e abra-o no Android. O app requer **Android 8.0 ou posterior**. As builds disponíveis são de depuração, assinadas com a chave de desenvolvimento usada nas atualizações anteriores.
+
+Atualizar uma instalação exige o mesmo pacote e certificado. Exporte as notas antes de desinstalar, pois o Android remove os arquivos privados do aplicativo.
+
+## Compilar e verificar
+
+O projeto usa Kotlin, Jetpack Compose e Material 3. Prepare JDK 21, Android SDK Platform 37 e Build-Tools 36.0.0. Configure `JAVA_HOME` e `ANDROID_HOME`. O Gradle Wrapper 9.3.1 e o Android Gradle Plugin 9.1.1 estão definidos no projeto.
 
 ```sh
 ./gradlew testDebugUnitTest lintDebug packageUpdate
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-O APK versionado para atualização fica em `app/build/outputs/updates/NoteMe-<versão>.apk`.
+O APK versionado fica em `app/build/outputs/updates/NoteMe-<versão>.apk`. No Windows, use `gradlew.bat`. A primeira compilação baixa as dependências. A instalação via ADB requer um aparelho autorizado ou emulador.
 
-No Windows, use `gradlew.bat`. A instalação via ADB requer um aparelho autorizado ou um emulador. Atualizar uma instalação existente exige a mesma chave de assinatura. Exporte as notas antes de desinstalar, pois o Android remove os dados privados do app.
+## Estrutura do código
 
-## Arquivos e arquitetura
+| Componente | Responsabilidade |
+| --- | --- |
+| `NoteMeMobileScreen`, `LibraryScreen`, `WorkspaceSetup`, `MobileSettings` | Telas, navegação, perfil e personalização |
+| `MarkdownField`, `EditorTap`, `NotePreviews` | Teclado, seleção, comandos e blocos integrados |
+| `MarkdownEditing`, `MarkdownDisplay`, `MarkdownPresentation` | Inserção e remoção dos estilos, mapeamento do cursor e apresentação |
+| `EditorMarkdownParser`, `NoteEmbeds` | Análise incremental de estilos e identificação dos anexos e tarefas |
+| `NotesViewModel` | Estado e coordenação das operações locais |
+| `NoteStore`, `DraftStore`, `NoteLibrary` | Persistência das notas, recuperação e índice de pastas |
+| `MarkdownTransfer`, `NoteArchive`, `AttachmentMaintenance` | Importação, exportação e limpeza de fotos sem referência |
 
-Cada nota é um arquivo UTF-8 em `filesDir/notes/<uuid>.md`, com o título no primeiro cabeçalho. A data de criação é guardada localmente em `.<uuid>.created`, em ISO 8601. Para notas que precedem esse registro, a data de modificação disponível é usada como aproximação e preservada ao salvar. A lista exibe a data abreviada no fuso do dispositivo. O editor usa um mapeamento entre o Markdown e o texto exibido para ocultar os delimitadores fora do trecho em edição. Fotos usam caminhos relativos em `attachments/` e vínculos internos apontam para o ID de outra nota. Sublinhado usa a extensão `<u>…</u>`.
+Os Markdown ficam em `filesDir/notes/<uuid>.md`, com o título no primeiro cabeçalho. As datas ficam em arquivos auxiliares `.<uuid>.created`. Pastas e vínculos da Biblioteca ficam em `filesDir/library.properties`. Fotos usam caminhos relativos em `attachments/`.
 
-A Biblioteca registra pastas e vínculos por ID no índice local versionado `filesDir/library.properties`, gravado atomicamente. A exportação ZIP inclui os arquivos Markdown e as imagens referenciadas. Se o ZIP tiver notas ilegíveis ou imagens ausentes, o app informa as quantidades antes de oferecer uma cópia parcial. Em caso de conflito de revisão, o editor permite salvar o rascunho como uma nova nota. A limpeza de fotos marca os JPEGs sem referência e aguarda pelo menos sete dias para conferir os Markdown e o rascunho novamente. A organização em pastas permanece no dispositivo. A exportação de uma página gera só o Markdown. A importação atual aceita Markdown avulso UTF-8 de até 4 MiB. O app roda offline e usa o seletor nativo do Android para ler e gravar arquivos escolhidos pelo usuário.
-
-- `NoteMeMobileScreen` e `MarkdownField` implementam os fluxos e o editor Compose. `NotePreviews` renderiza tarefas, fotos e vínculos.
-- `NotesViewModel` mantém o estado e coordena as operações locais. `NoteStore` grava atomicamente e verifica revisões. `DraftStore` protege edições pendentes entre salvamentos.
-- `MarkdownEditing`, `MarkdownDisplay` e `NoteEmbeds` implementam os formatos usados no editor. O realce cobre o conjunto de comandos do app.
+Os testes unitários cobrem persistência, conflitos, recuperação, pastas, mapeamento de cursor, formatação e exportação, incluindo páginas acima de 100 mil caracteres. A fluidez do teclado e dos gestos exige avaliação em aparelho.

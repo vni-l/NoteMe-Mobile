@@ -38,6 +38,7 @@ internal fun presentMarkdown(
     return AnnotatedString(visible, styles)
 }
 
+/** Separar estilos do texto permite reutilizá-los ao digitar em uma linha sem marcação. */
 internal fun markdownStyles(
     spans: List<MarkdownSpan>, display: MarkdownDisplay, colors: ColorScheme,
 ): List<AnnotatedString.Range<SpanStyle>> = buildList {

@@ -16,6 +16,10 @@ data class NoteListing(val notes: List<Note>, val unreadable: Int)
 
 class NoteConflict : IOException("O arquivo foi alterado fora do editor. Você pode salvar esta edição como uma nova nota.")
 
+/**
+ * Persiste cada nota em um Markdown identificado por UUID.
+ * O chamador serializa as escritas. A revisão detecta mudanças anteriores à substituição.
+ */
 class NoteStore(val directory: Path) {
     fun list(): NoteListing {
         Files.createDirectories(directory)
@@ -120,6 +124,10 @@ internal fun writeAtomically(path: Path, bytes: ByteArray, beforeReplace: () -> 
     }
 }
 
+/**
+ * O temporário fica no mesmo diretório para permitir a troca atômica após sincronizar seus bytes.
+ * A checagem de revisão ocorre imediatamente antes da troca. Não há bloqueio entre processos.
+ */
 internal fun replaceAtomically(
     path: Path,
     beforeReplace: () -> Unit = {},

@@ -75,6 +75,7 @@ internal fun EmbeddedEditor(
     var focusAt by remember { mutableStateOf<Int?>(null) }
     var viewingImage by remember(draft.id) { mutableStateOf<NoteEmbed?>(null) }
     val showImage: (NoteEmbed) -> Unit = { viewingImage = it }
+    // O gesto pode terminar após a recomposição. Consulte o estado atual antes de ir ao fim.
     val editingNow by rememberUpdatedState(cursorVisible)
     val focusEnd = remember(draft.id, model) {
         {

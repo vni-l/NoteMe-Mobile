@@ -20,6 +20,7 @@ internal fun Modifier.redirectBlankEditorTaps(
     editing: Boolean = false,
     placeCursor: ((Int) -> Unit)? = null,
 ): Modifier {
+    // Mantém os dados atuais sem reiniciar a detecção no meio de um gesto.
     val currentLayout by rememberUpdatedState(layout)
     val currentAction by rememberUpdatedState(onBlankTap)
     val currentPlacement by rememberUpdatedState(placeCursor)
@@ -39,6 +40,7 @@ internal fun Modifier.redirectBlankEditorTaps(
                 lines.getLineStart(line) == lines.getLineEnd(line, visibleEnd = true)
             if (!outside) return@awaitEachGesture
             val near = !below && point.x in (left - edge)..(right + edge)
+            // Na leitura, a margem da linha aponta para ela. Durante a edição, todo toque é local.
             val local = editing || near
             if (local && currentPlacement == null) return@awaitEachGesture
 

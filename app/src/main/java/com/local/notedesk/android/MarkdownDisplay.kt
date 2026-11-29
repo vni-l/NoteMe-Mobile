@@ -17,6 +17,10 @@ internal fun activeMarkdownSpans(spans: List<MarkdownSpan>, start: Int, end: Int
     }
 }
 
+/**
+ * Mapeia posições entre o Markdown original e o texto com delimitadores ocultos.
+ * O teclado edita os índices originais, enquanto o layout e os toques usam os visíveis.
+ */
 internal class MarkdownDisplay(spans: List<MarkdownSpan>, val active: Set<MarkdownSpan>) {
     constructor(spans: List<MarkdownSpan>, selectionStart: Int = -1, selectionEnd: Int = -1) :
         this(spans, activeMarkdownSpans(spans, selectionStart, selectionEnd))
@@ -62,7 +66,8 @@ internal class MarkdownDisplay(spans: List<MarkdownSpan>, val active: Set<Markdo
     }
 }
 
-// IMEs report the resulting text and cursor for Backspace, Delete and a one-character selection.
+// A exclusão de um caractere do delimitador remove as duas pontas do estilo e preserva o conteúdo.
+// O texto resultante é conferido para distinguir essa operação de outras edições do teclado.
 internal fun removeDeletedMarkup(
     text: String, spans: List<MarkdownSpan>, selectionStart: Int, selectionEnd: Int,
     nextText: String, deletedAt: Int,

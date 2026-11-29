@@ -22,6 +22,7 @@ internal class DraftStore(private val path: Path) {
         protectedNote = note
     }
 
+    // O novo ID é protegido no checkpoint antes de salvar a cópia de um conflito.
     fun fork(note: Note): Note {
         require(note.hasContent)
         val copy = Note(title = note.title, body = note.body, createdAt = System.currentTimeMillis())

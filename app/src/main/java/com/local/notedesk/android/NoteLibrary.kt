@@ -8,6 +8,7 @@ import java.nio.file.Path
 import java.util.Properties
 import java.util.UUID
 
+/** Pastas referenciam IDs de notas. Mover uma nota não renomeia seu Markdown. */
 data class NoteLibrary(
     val folders: Map<UUID, String> = emptyMap(),
     val assignments: Map<UUID, UUID> = emptyMap(),

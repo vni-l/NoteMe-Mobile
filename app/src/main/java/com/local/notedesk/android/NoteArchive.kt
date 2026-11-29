@@ -11,6 +11,7 @@ internal data class ArchiveResult(val unreadableNotes: Int, val missingImages: I
 
 private val imagePath = Regex("""attachments/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg)""")
 
+/** Copia os bytes dos Markdown para o ZIP e contabiliza ausências para confirmar a cópia parcial. */
 internal fun prepareArchive(output: Path, store: NoteStore, attachments: Path): ArchiveResult {
     val listing = store.list()
     var missing = 0

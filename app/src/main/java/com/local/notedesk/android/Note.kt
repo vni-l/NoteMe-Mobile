@@ -2,6 +2,7 @@ package com.local.notedesk.android
 
 import java.util.UUID
 
+/** O UUID identifica o arquivo e os vínculos. Títulos podem se repetir e mudar. */
 data class Note(
     val id: UUID = UUID.randomUUID(),
     val title: String = "",

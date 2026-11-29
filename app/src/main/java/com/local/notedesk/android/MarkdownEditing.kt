@@ -15,6 +15,7 @@ internal enum class MarkdownFormat(val label: String, val opening: String, val c
 
 internal data class MarkdownInsertion(val text: String, val cursor: Int)
 
+/** Substitui a barra e devolve o cursor entre os delimitadores do estilo escolhido. */
 internal fun insertMarkdown(text: String, slash: Int, format: MarkdownFormat): MarkdownInsertion? {
     if (text.getOrNull(slash) != '/') return null
     val lineStart = text.lastIndexOf('\n', slash - 1) + 1

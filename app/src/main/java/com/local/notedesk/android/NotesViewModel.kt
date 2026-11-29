@@ -69,6 +69,7 @@ class NotesViewModel(private val app: Application) : AndroidViewModel(app) {
     )
     val ui = state.asStateFlow()
     val location get() = store.directory.toString()
+    // Serializa alterações de notas, checkpoints, biblioteca, importação e manutenção de fotos.
     private val writes = Mutex()
     private var timer: Job? = null
     private var checkpoint: Job? = null
@@ -345,6 +346,7 @@ class NotesViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // Protege o rascunho durante a digitação, antes da pausa de 500 ms que salva o Markdown.
     private fun scheduleCheckpoint() {
         if (checkpoint?.isActive == true) return
         checkpoint = viewModelScope.launch {
@@ -461,6 +463,7 @@ class NotesViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // Executado com writes adquirido. Novas teclas durante o IO mantêm dirty e geram outra passagem.
     private suspend fun savePending(): Boolean {
         if (!state.value.dirty) return true
         while (state.value.dirty) {
@@ -471,6 +474,7 @@ class NotesViewModel(private val app: Application) : AndroidViewModel(app) {
                     drafts.write(draft)
                     store.saveDraft(draft)
                 }
+                // Adia a limpeza da pasta/fixação até sair, caso a pessoa esvazie e reescreva a página.
                 if (saved == null && draft.revision != null) emptiedInEditor = draft.id
                 if (saved != null) emptiedInEditor = null
                 state.update { latest ->
