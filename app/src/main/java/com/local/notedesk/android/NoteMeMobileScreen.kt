@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -244,6 +245,7 @@ fun NoteMeMobileScreen(model: NotesViewModel, choosePhoto: () -> Unit, importPag
                     noteUiState.SaveableStateProvider(draft.id.toString()) {
                         NoteEditor(
                             draft, state.notes, state.busy, state.dirty, state.saving, state.error != null, model,
+                            canUndo = state.canUndo, canRedo = state.canRedo,
                             focusNewTitle = newPageFocusId == draft.id,
                             onTitleFocusHandled = { newPageFocusId = null },
                         )
@@ -597,6 +599,8 @@ private fun NoteEditor(
     saving: Boolean,
     failed: Boolean,
     model: NotesViewModel,
+    canUndo: Boolean,
+    canRedo: Boolean,
     focusNewTitle: Boolean,
     onTitleFocusHandled: () -> Unit,
 ) {
@@ -666,12 +670,23 @@ private fun NoteEditor(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (!keyboardVisible) {
+                if (keyboardVisible) {
+                    Row {
+                        IconButton(
+                            onClick = model::undoEdit, enabled = canUndo && !busy,
+                            modifier = Modifier.focusProperties { canFocus = false },
+                        ) { Icon(painterResource(R.drawable.ic_editor_undo), contentDescription = "Desfazer", modifier = Modifier.size(20.dp)) }
+                        IconButton(
+                            onClick = model::redoEdit, enabled = canRedo && !busy,
+                            modifier = Modifier.focusProperties { canFocus = false },
+                        ) { Icon(painterResource(R.drawable.ic_editor_redo), contentDescription = "Refazer", modifier = Modifier.size(20.dp)) }
+                    }
+                } else {
                     Box(Modifier.weight(1f)) { EditorCount(draft.body) }
                 }
                 Text(
                     status,
-                    modifier = Modifier.weight(if (keyboardVisible) 1f else 0.85f),
+                    modifier = if (keyboardVisible) Modifier.weight(1f) else Modifier,
                     color = colors.onSurfaceVariant,
                     style = MaterialTheme.typography.labelMedium,
                     textAlign = TextAlign.End,

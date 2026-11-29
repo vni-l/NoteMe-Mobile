@@ -90,7 +90,11 @@ internal fun MarkdownField(
     var editor by remember { mutableStateOf(TextFieldValue(text)) }
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(text) {
+    var acknowledgedText by remember { mutableStateOf(text) }
+    // Synchronize external edits in this composition, before another IME event can arrive.
+    // A delayed effect can otherwise put an older text back into a held deletion sequence.
+    if (acknowledgedText != text) {
+        acknowledgedText = text
         if (editor.text != text) {
             editor = TextFieldValue(text, selection = TextRange(editor.selection.end.coerceAtMost(text.length)))
         }
@@ -207,58 +211,63 @@ internal fun MarkdownField(
             keyboard?.show()
         }
     }) {
-        BasicTextField(
-            value = editor,
-            onValueChange = { next ->
-                val previous = editor
-                val cursor = next.selection.end
-                if (next.selection.collapsed &&
-                    previous.composition == null && next.composition == null &&
-                    next.text.length == previous.text.length - 1
-                ) {
-                    val previousSpans = if (previous.text == raw) spans else markdownSpans(previous.text)
-                    val deletion = removeDeletedMarkup(
-                        previous.text, previousSpans, previous.selection.min, previous.selection.max, next.text, cursor,
-                    )
-                    if (deletion != null) {
-                        slash = null
+        MarkdownInput(
+            value = { editor },
+            spans = { if (editor.text == raw) spans else parser.parse(editor.text) },
+        ) {
+            BasicTextField(
+                value = editor,
+                onValueChange = { next ->
+                    val previous = editor
+                    val cursor = next.selection.end
+                    if (next.selection.collapsed &&
+                        previous.composition == null && next.composition == null &&
+                        next.text.length == previous.text.length - 1
+                    ) {
+                        val previousSpans = if (previous.text == raw) spans else parser.parse(previous.text)
+                        val deletion = removeDeletedMarkup(
+                            previous.text, previousSpans, previous.selection.min, previous.selection.max, next.text, cursor,
+                        )
+                        if (deletion != null) {
+                            slash = null
+                            menuMarkup = null
+                            editor = TextFieldValue(deletion.text, selection = TextRange(deletion.cursor))
+                            onChange(deletion.text)
+                            return@BasicTextField
+                        }
+                    }
+                    val insertedSlash = next.composition == null && next.selection.collapsed &&
+                        next.text.length == previous.text.length + 1 && next.text.getOrNull(cursor - 1) == '/' &&
+                        next.text.getOrNull(cursor - 2) != '\\'
+                    slash = if (insertedSlash) cursor - 1 else null
+                    editor = next
+                    if (next.text != previous.text) {
                         menuMarkup = null
-                        editor = TextFieldValue(deletion.text, selection = TextRange(deletion.cursor))
-                        onChange(deletion.text)
-                        return@BasicTextField
+                        onChange(next.text)
                     }
-                }
-                val insertedSlash = next.composition == null && next.selection.collapsed &&
-                    next.text.length == previous.text.length + 1 && next.text.getOrNull(cursor - 1) == '/' &&
-                    next.text.getOrNull(cursor - 2) != '\\'
-                slash = if (insertedSlash) cursor - 1 else null
-                editor = next
-                if (next.text != previous.text) {
-                    menuMarkup = null
-                    onChange(next.text)
-                }
-            },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp)
-                .bringIntoViewRequester(revealCursor)
-                .focusRequester(focusRequester).onFocusChanged {
-                    focused = it.isFocused
-                    if (focused && !readOnly) onBodyFocused()
-                    if (!focused) slash = null
-                }.semantics { contentDescription = "Corpo da nota" },
-            textStyle = style.copy(color = colors.onSurface),
-            cursorBrush = SolidColor(if (cursorVisible) colors.primary else Color.Transparent),
-            readOnly = readOnly || importing,
-            visualTransformation = transformation,
-            onTextLayout = { layout = it },
-            decorationBox = { field ->
-                Box(Modifier.fillMaxWidth()) {
-                    if (showPlaceholder && editor.text.isBlank()) {
-                        Text("Comece a escrever…", color = colors.onSurfaceVariant.copy(alpha = 0.48f), style = style)
+                },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp)
+                    .bringIntoViewRequester(revealCursor)
+                    .focusRequester(focusRequester).onFocusChanged {
+                        focused = it.isFocused
+                        if (focused && !readOnly) onBodyFocused()
+                        if (!focused) slash = null
+                    }.semantics { contentDescription = "Corpo da nota" },
+                textStyle = style.copy(color = colors.onSurface),
+                cursorBrush = SolidColor(if (cursorVisible) colors.primary else Color.Transparent),
+                readOnly = readOnly || importing,
+                visualTransformation = transformation,
+                onTextLayout = { layout = it },
+                decorationBox = { field ->
+                    Box(Modifier.fillMaxWidth()) {
+                        if (showPlaceholder && editor.text.isBlank()) {
+                            Text("Comece a escrever…", color = colors.onSurfaceVariant.copy(alpha = 0.48f), style = style)
+                        }
+                        field()
                     }
-                    field()
-                }
-            },
-        )
+                },
+            )
+        }
         // The menu does not take input focus from the editor or close the IME.
         Box(Modifier.align(Alignment.TopStart).offset {
             val result = layout

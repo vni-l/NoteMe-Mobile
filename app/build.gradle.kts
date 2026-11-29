@@ -12,8 +12,8 @@ android {
         applicationId = "com.local.notedesk.android"
         minSdk = 26
         targetSdk = 37
-        versionCode = 30
-        versionName = "0.13.1"
+        versionCode = 32
+        versionName = "0.13.3"
         resValue("string", "app_version", requireNotNull(versionName))
     }
 

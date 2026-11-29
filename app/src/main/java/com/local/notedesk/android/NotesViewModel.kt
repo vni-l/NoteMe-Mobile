@@ -28,6 +28,8 @@ data class NotesState(
     val busy: Boolean = true,
     val dirty: Boolean = false,
     val saving: Boolean = false,
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
     val dark: Boolean = false,
     val backgroundTone: BackgroundTone = BackgroundTone.Original,
     val unreadable: Int = 0,
@@ -71,6 +73,8 @@ class NotesViewModel(private val app: Application) : AndroidViewModel(app) {
     val location get() = store.directory.toString()
     // Serializa alterações de notas, checkpoints, biblioteca, importação e manutenção de fotos.
     private val writes = Mutex()
+    private val editHistory = EditHistory()
+    private var historyPage: UUID? = null
     private var timer: Job? = null
     private var checkpoint: Job? = null
     private var exporting = false
@@ -331,13 +335,40 @@ class NotesViewModel(private val app: Application) : AndroidViewModel(app) {
         state.update { it.copy(dark = dark) }
     }
 
+    private fun prepareHistory(note: Note) {
+        if (historyPage != note.id) {
+            editHistory.clear()
+            historyPage = note.id
+        }
+    }
+
     fun edit(title: String? = null, body: String? = null) {
         val current = state.value
         val draft = current.draft ?: return
         if (current.busy) return
         val changed = draft.copy(title = title ?: draft.title, body = body ?: draft.body)
-        if (changed == draft) return
-        state.value = current.copy(draft = changed, dirty = true, error = null)
+        if (changed.title == draft.title && changed.body == draft.body) return
+        prepareHistory(draft)
+        editHistory.record(NoteEdit.of(draft), NoteEdit.of(changed), android.os.SystemClock.elapsedRealtime())
+        applyEditorText(changed)
+    }
+
+    fun undoEdit() = restoreEdit(redo = false)
+
+    fun redoEdit() = restoreEdit(redo = true)
+
+    private fun restoreEdit(redo: Boolean) {
+        val current = state.value
+        val draft = current.draft ?: return
+        if (current.busy) return
+        prepareHistory(draft)
+        val text = if (redo) editHistory.redo(NoteEdit.of(draft)) else editHistory.undo(NoteEdit.of(draft))
+        if (text != null) applyEditorText(draft.copy(title = text.title, body = text.body))
+    }
+
+    private fun applyEditorText(changed: Note) {
+        state.update { it.copy(draft = changed, dirty = true, error = null,
+            canUndo = editHistory.canUndo, canRedo = editHistory.canRedo) }
         scheduleCheckpoint()
         timer?.cancel()
         timer = viewModelScope.launch {
@@ -410,7 +441,10 @@ class NotesViewModel(private val app: Application) : AndroidViewModel(app) {
                         }
                         if (note == null) schedulePhotoMaintenance()
                         val latest = state.value.notes.firstOrNull { it.id == note?.id } ?: note
-                        state.update { it.copy(draft = latest, noteHistory = history, error = null) }
+                        editHistory.clear()
+                        historyPage = latest?.id
+                        state.update { it.copy(draft = latest, noteHistory = history, error = null,
+                            canUndo = false, canRedo = false) }
                     }
                 }
             } finally {
@@ -430,7 +464,9 @@ class NotesViewModel(private val app: Application) : AndroidViewModel(app) {
                 writes.withLock {
                     // Give the recovery journal the new identity before committing the copy.
                     val copy = withContext(Dispatchers.IO) { drafts.fork(original) }
-                    state.update { it.copy(draft = copy, dirty = true, error = null) }
+                    editHistory.clear()
+                    historyPage = copy.id
+                    state.update { it.copy(draft = copy, dirty = true, error = null, canUndo = false, canRedo = false) }
                     if (savePending()) {
                         val listing = withContext(Dispatchers.IO) { store.list() }
                         state.update { it.copy(notes = listing.notes, unreadable = listing.unreadable) }
@@ -529,7 +565,9 @@ class NotesViewModel(private val app: Application) : AndroidViewModel(app) {
                         store.save(input.use { readImportedNote(it, name) })
                     }
                 }
-                state.update { it.copy(notes = listOf(imported) + it.notes, draft = imported, noteHistory = emptyList(), error = null) }
+                editHistory.clear()
+                historyPage = imported.id
+                state.update { it.copy(canUndo = false, canRedo = false, notes = listOf(imported) + it.notes, draft = imported, noteHistory = emptyList(), error = null) }
                 completed("Página importada")
             } catch (error: IOException) {
                 completed("Não foi possível importar. ${error.message.orEmpty()}")
