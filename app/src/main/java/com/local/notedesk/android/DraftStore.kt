@@ -7,14 +7,31 @@ import java.nio.file.Path
 import java.util.UUID
 
 internal class DraftStore(private val path: Path) {
+    // Access is serialized by NotesViewModel.writes. Cache only successful durable writes.
+    private var protectedNote: Note? = null
+
     fun write(note: Note) {
-        val content = "${note.id}\n${note.revision.orEmpty()}\n${Markdown.encode(note)}"
+        if (!note.hasContent) {
+            clear()
+            return
+        }
+        if (protectedNote == note) return
+        val metadata = "${note.revision.orEmpty()} ${note.createdAt?.toString().orEmpty()}"
+        val content = "${note.id}\n$metadata\n${Markdown.encode(note)}"
         writeAtomically(path, content.toByteArray(Charsets.UTF_8))
+        protectedNote = note
+    }
+
+    fun fork(note: Note): Note {
+        require(note.hasContent)
+        val copy = Note(title = note.title, body = note.body, createdAt = System.currentTimeMillis())
+        write(copy)
+        return copy
     }
 
     fun read(): Note? {
         val content = try {
-            String(Files.readAllBytes(path), Charsets.UTF_8)
+            Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(Files.readAllBytes(path))).toString()
         } catch (_: NoSuchFileException) {
             return null
         }
@@ -25,10 +42,16 @@ internal class DraftStore(private val path: Path) {
         } catch (error: IllegalArgumentException) {
             throw IOException("Identificador do rascunho inválido.", error)
         }
-        return Markdown.decode(id, fields[2], 0, fields[1]).copy(revision = fields[1].ifEmpty { null })
+        val revision = fields[1].substringBefore(' ')
+        val createdAt = fields[1].substringAfter(' ', "").toLongOrNull()
+        return Markdown.decode(id, fields[2], 0, revision).copy(
+            revision = revision.ifEmpty { null },
+            createdAt = createdAt,
+        )
     }
 
     fun clear() {
+        protectedNote = null
         Files.deleteIfExists(path)
     }
 }

@@ -1,7 +1,13 @@
 package com.local.notedesk.android
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.text.BasicTextField
@@ -10,6 +16,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,6 +30,9 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -30,6 +41,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDecoration
@@ -38,19 +50,46 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalFoundationApi::class)
+private object ReadingScrollSpec : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float) = 0f
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun EmbeddedEditor(
     draft: Note,
     notes: List<Note>,
     model: NotesViewModel,
     readOnly: Boolean,
+    cursorVisible: Boolean,
+    showPlaceholder: Boolean,
     style: TextStyle,
+    onBodyFocused: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val sections = remember(draft.body) { editorSections(draft.body) }
     val list = rememberLazyListState()
+    var viewportHeight by remember { mutableIntStateOf(0) }
     var focusAt by remember { mutableStateOf<Int?>(null) }
-    val focusIndex = if (focusAt == null) -1 else sections.indexOfFirst { it.text.start == focusAt || it.task?.textStart == focusAt }
+    var viewingImage by remember(draft.id) { mutableStateOf<NoteEmbed?>(null) }
+    val showImage: (NoteEmbed) -> Unit = { viewingImage = it }
+    val focusEnd = remember(draft.id, model) {
+        {
+            val current = model.ui.value.draft
+            if (current?.id == draft.id) focusAt = current.body.length
+        }
+    }
+    val target = focusAt
+    val atEnd = target == draft.body.length
+    val focusIndex = when {
+        target == null -> -1
+        atEnd -> sections.lastIndex
+        else -> sections.indexOfFirst { it.text.start == target || it.task?.textStart == target }
+    }
+    val focusItemVisible by remember(list, focusIndex) {
+        derivedStateOf { focusIndex >= 0 && list.layoutInfo.visibleItemsInfo.any { it.index == focusIndex } }
+    }
     val contextAboveCursor = with(LocalDensity.current) { 96.dp.roundToPx() }
     LaunchedEffect(focusIndex, focusAt) {
         if (focusIndex >= 0 && focusAt != null && list.layoutInfo.visibleItemsInfo.none { it.index == focusIndex }) {
@@ -60,83 +99,123 @@ internal fun EmbeddedEditor(
 
     fun replace(start: Int, end: Int, expected: String, replacement: String): Boolean {
         val current = model.ui.value.draft ?: return false
-        if (current.id != draft.id || end > current.body.length ||
-            !current.body.regionMatches(start, expected, 0, expected.length)) return false
-        model.edit(body = current.body.replaceRange(start, end, replacement))
+        if (current.id != draft.id || model.ui.value.busy || end > current.body.length) return false
+        if (start == 0 && end == current.body.length && current.body == expected) {
+            model.edit(body = replacement)
+        } else {
+            if (!current.body.regionMatches(start, expected, 0, expected.length)) return false
+            model.edit(body = current.body.replaceRange(start, end, replacement))
+        }
         return true
     }
     // A field may receive several IME events before Compose emits a new section.
     // Keep its latest text so those events continue editing the same range.
-    LazyColumn(modifier, state = list, contentPadding = PaddingValues(bottom = 18.dp)) {
-        sections.forEachIndexed { index, section ->
-            val text = section.text
-            item(key = text.key) {
-                val source = draft.body.substring(text.start, text.end)
-                var lastApplied by remember(source, text.start) { mutableStateOf(source) }
-                MarkdownField(
-                    text = source,
-                    onChange = { replacement ->
-                        val end = text.start + lastApplied.length
-                        val body = model.ui.value.draft?.body
-                        val needsSeparator = section.hasBlock && replacement.isNotEmpty() &&
-                            body?.getOrNull(end) != '\n'
-                        val safeReplacement = if (needsSeparator) "$replacement\n" else replacement
-                        if (replace(text.start, end, lastApplied, safeReplacement)) lastApplied = replacement
-                    },
-                    readOnly = readOnly,
-                    style = style,
-                    modifier = Modifier.fillMaxWidth(),
-                    notes = notes,
-                    showPlaceholder = index == sections.lastIndex,
-                    requestFocus = index == focusIndex && focusAt == text.start,
-                    onFocusHandled = { focusAt = null },
-                    onEmbedInserted = { edit ->
-                        if (replace(text.start, text.start + lastApplied.length, lastApplied, edit.text)) {
-                            focusAt = text.start + edit.cursor
-                        }
-                    },
-                    importAttachment = { uri, done ->
-                        val before = model.ui.value.draft
-                        model.importAttachment(uri) { embed ->
-                            val current = model.ui.value.draft
-                            if (current?.id == before?.id && current?.body == before?.body) done(embed)
-                            else done(null)
-                        }
-                    },
-                )
-                section.task?.let { task ->
-                    val taskText = draft.body.substring(task.textStart, task.textEnd)
-                    val fullTask = draft.body.substring(task.start, task.end)
-                    var applied by remember(taskText, task.textStart) { mutableStateOf(taskText) }
-                    TaskRow(
-                        text = taskText, checked = task.checked, enabled = !readOnly, style = style,
-                        requestFocus = index == focusIndex && focusAt == task.textStart,
+    val readingByTouch = !cursorVisible && focusAt == null &&
+        LocalInputModeManager.current.inputMode == InputMode.Touch
+    val scrollSpec = if (readingByTouch) ReadingScrollSpec else LocalBringIntoViewSpec.current
+    CompositionLocalProvider(LocalBringIntoViewSpec provides scrollSpec) {
+        LazyColumn(
+            modifier.onSizeChanged { viewportHeight = it.height }
+                .pointerInput(readOnly, cursorVisible, focusEnd) {
+                    if (!readOnly && !cursorVisible) detectTapGestures(onTap = { focusEnd() })
+                },
+            state = list,
+            contentPadding = PaddingValues(bottom = 18.dp),
+        ) {
+            sections.forEachIndexed { index, section ->
+                val text = section.text
+                item(key = text.key) {
+                    val source = draft.body.substring(text.start, text.end)
+                    var lastApplied by remember(source, text.start) { mutableStateOf(source) }
+                    var fieldStart by remember(source, text.start) { mutableIntStateOf(text.start) }
+                    val focusThisItem = focusItemVisible && index == focusIndex
+                    MarkdownField(
+                        text = source,
+                        onChange = { replacement ->
+                            val end = fieldStart + lastApplied.length
+                            val body = model.ui.value.draft?.body
+                            val needsLeadingLine = index > 0 && replacement.isNotEmpty() &&
+                                body?.getOrNull(fieldStart - 1) != '\n'
+                            val needsTrailingLine = section.hasBlock && replacement.isNotEmpty() &&
+                                body?.getOrNull(end) != '\n'
+                            val withLeading = if (needsLeadingLine) "\n$replacement" else replacement
+                            val safeReplacement = if (needsTrailingLine) "$withLeading\n" else withLeading
+                            if (replace(fieldStart, end, lastApplied, safeReplacement)) {
+                                if (needsLeadingLine) fieldStart++
+                                lastApplied = replacement
+                            }
+                        },
+                        readOnly = readOnly,
+                        cursorVisible = cursorVisible,
+                        style = style,
+                        modifier = Modifier.fillMaxWidth(),
+                        notes = notes,
+                        showPlaceholder = showPlaceholder,
+                        viewportHeight = viewportHeight,
+                        focusOffset = when {
+                            !focusThisItem -> null
+                            atEnd -> source.length
+                            target == text.start -> 0
+                            else -> null
+                        },
                         onFocusHandled = { focusAt = null },
-                        onNext = { focusAt = task.end },
-                        onChecked = { checked ->
-                            replace(task.checkOffset, task.checkOffset + 1,
-                                draft.body.substring(task.checkOffset, task.checkOffset + 1),
-                                if (checked) "x" else " ")
+                        onBlankTap = focusEnd,
+                        onBodyFocused = onBodyFocused,
+                        onEmbedInserted = { edit ->
+                            if (replace(fieldStart, fieldStart + lastApplied.length, lastApplied, edit.text)) {
+                                focusAt = fieldStart + edit.cursor
+                            }
                         },
-                        onEdit = { value ->
-                            val clean = value.replace('\n', ' ').replace('\r', ' ')
-                            if (replace(task.textStart, task.textStart + applied.length, applied, clean)) applied = clean
+                        importAttachment = { uri, done ->
+                            val before = model.ui.value.draft
+                            model.importAttachment(uri) { embed ->
+                                val current = model.ui.value.draft
+                                if (current?.id == before?.id && current?.body == before?.body) done(embed)
+                                else done(null)
+                            }
                         },
-                        onRemove = { replace(task.start, task.end, fullTask, "") },
                     )
-                }
-                section.attachment?.let { block ->
-                    val original = draft.body.substring(block.start, block.end)
-                    val linked = if (block.embed.kind == EmbedKind.Note) {
-                        notes.firstOrNull { it.id == block.embed.id }
-                    } else null
-                    AttachmentCard(
-                        block.embed, linked, model, !readOnly,
-                        remove = { replace(block.start, block.end, original, "") },
-                    )
+                    section.task?.let { task ->
+                        val taskText = draft.body.substring(task.textStart, task.textEnd)
+                        val fullTask = draft.body.substring(task.start, task.end)
+                        var applied by remember(taskText, task.textStart) { mutableStateOf(taskText) }
+                        TaskRow(
+                            text = taskText, checked = task.checked, enabled = !readOnly, style = style,
+                            cursorVisible = cursorVisible,
+                            viewportHeight = viewportHeight,
+                            requestFocus = focusThisItem && !atEnd && target == task.textStart,
+                            onFocusHandled = { focusAt = null },
+                            onBlankTap = focusEnd,
+                            onNext = { focusAt = task.end },
+                            onChecked = { checked ->
+                                replace(task.checkOffset, task.checkOffset + 1,
+                                    draft.body.substring(task.checkOffset, task.checkOffset + 1),
+                                    if (checked) "x" else " ")
+                            },
+                            onEdit = { value ->
+                                val clean = value.replace('\n', ' ').replace('\r', ' ')
+                                if (replace(task.textStart, task.textStart + applied.length, applied, clean)) applied = clean
+                            },
+                            onRemove = { replace(task.start, task.end, fullTask, "") },
+                        )
+                    }
+                    section.attachment?.let { block ->
+                        val original = draft.body.substring(block.start, block.end)
+                        val linked = if (block.embed.kind == EmbedKind.Note) {
+                            notes.firstOrNull { it.id == block.embed.id }
+                        } else null
+                        AttachmentCard(
+                            block.embed, linked, model, !readOnly,
+                            onViewImage = showImage,
+                            remove = { replace(block.start, block.end, original, "") },
+                        )
+                    }
                 }
             }
         }
+    }
+    viewingImage?.let { image ->
+        ImagePreview(image, model, close = { viewingImage = null })
     }
 }
 
@@ -145,9 +224,12 @@ private fun TaskRow(
     text: String,
     checked: Boolean,
     enabled: Boolean,
+    cursorVisible: Boolean,
+    viewportHeight: Int,
     style: TextStyle,
     requestFocus: Boolean,
     onFocusHandled: () -> Unit,
+    onBlankTap: () -> Unit,
     onNext: () -> Unit,
     onChecked: (Boolean) -> Unit,
     onEdit: (String) -> Unit,
@@ -155,27 +237,39 @@ private fun TaskRow(
 ) {
     val colors = MaterialTheme.colorScheme
     val focus = remember { FocusRequester() }
+    val revealTask = remember { BringIntoViewRequester() }
+    var focused by remember { mutableStateOf(false) }
+    var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(focused, enabled, cursorVisible, viewportHeight) {
+        if (focused && enabled && cursorVisible && viewportHeight > 0) {
+            withFrameNanos { }
+            revealTask.bringIntoView()
+        }
+    }
     LaunchedEffect(requestFocus) {
         if (requestFocus) {
             if (focus.requestFocus()) keyboard?.show()
             onFocusHandled()
         }
     }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().bringIntoViewRequester(revealTask), verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = checked, onCheckedChange = onChecked, enabled = enabled,
             modifier = Modifier.semantics { contentDescription = "Concluir tarefa" })
         BasicTextField(
             value = text, onValueChange = onEdit, singleLine = true, readOnly = !enabled,
-            modifier = Modifier.weight(1f).focusRequester(focus)
+            modifier = Modifier.weight(1f).redirectBlankEditorTaps(enabled && !cursorVisible, textLayout, onBlankTap)
+                .focusRequester(focus)
+                .onFocusChanged { focused = it.isFocused }
                 .semantics { contentDescription = "Texto da tarefa" },
             textStyle = style.copy(
                 color = if (checked) colors.onSurfaceVariant else colors.onSurface,
                 textDecoration = if (checked) TextDecoration.LineThrough else TextDecoration.None,
             ),
-            cursorBrush = SolidColor(colors.primary),
+            cursorBrush = SolidColor(if (cursorVisible) colors.primary else Color.Transparent),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             keyboardActions = KeyboardActions(onNext = { onNext() }),
+            onTextLayout = { textLayout = it },
             decorationBox = { field ->
                 Box {
                     if (text.isEmpty()) Text("Nova tarefa", color = colors.onSurfaceVariant, style = style)
@@ -215,11 +309,13 @@ private fun AttachmentCard(
     linked: Note?,
     model: NotesViewModel,
     enabled: Boolean,
+    onViewImage: (NoteEmbed) -> Unit,
     remove: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
+    val isImage = embed.kind == EmbedKind.Image
     var menu by remember(embed) { mutableStateOf(false) }
     var preview by remember(embed) { mutableStateOf(false) }
 
@@ -228,28 +324,28 @@ private fun AttachmentCard(
         val actions = Modifier.clip(shape).combinedClickable(
             enabled = enabled,
             role = Role.Button,
-            onClickLabel = linked?.let { "Ver prévia da nota" },
+            onClickLabel = if (isImage) "Ver imagem" else linked?.let { "Ver prévia da nota" },
             onClick = {
-                if (linked != null) {
+                if (isImage || linked != null) {
                     focus.clearFocus()
                     keyboard?.hide()
-                    preview = true
+                    if (isImage) onViewImage(embed) else preview = true
                 }
             },
             onLongClickLabel = "Mostrar opção Remover",
             onLongClick = { menu = true },
         )
-        if (embed.kind == EmbedKind.Image) {
+        if (isImage) {
             EmbeddedPhoto(embed, model, actions)
         } else {
-            val excerpt = remember(linked?.body) { linked?.body?.let { noteExcerpt(it, 240) }.orEmpty() }
+            val excerpt = rememberMarkdownExcerpt(linked?.body.orEmpty(), 240)
             Surface(actions.fillMaxWidth(), shape = shape, color = colors.surfaceContainer) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("NOTA VINCULADA", style = MaterialTheme.typography.labelSmall, color = colors.primary)
                     Text(linked?.displayTitle ?: "Nota indisponível",
                         style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (excerpt.isNotBlank()) {
-                        Text(rememberMarkdownPreview(excerpt),
+                        Text(excerpt,
                             maxLines = 3, overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
@@ -264,22 +360,27 @@ private fun AttachmentCard(
         }
     }
     if (preview && linked != null) {
-        LinkedNotePreview(linked, model, close = { preview = false }, open = {
-            preview = false
-            model.open(linked)
-        })
+        LinkedNotePreview(
+            linked, model,
+            close = { preview = false },
+            open = { preview = false; model.openLinked(linked) },
+            onViewImage = onViewImage,
+        )
     }
 }
 
 @Composable
 private fun EmbeddedPhoto(embed: NoteEmbed, model: NotesViewModel, modifier: Modifier = Modifier) {
     val bitmap = rememberAttachment(embed, model, 2)
-    if (bitmap == null) {
-        Text("Foto anexada", modifier.padding(14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        return
-    }
+    var knownRatio by androidx.compose.runtime.saveable.rememberSaveable(embed.id.toString()) { mutableFloatStateOf(0f) }
+    val ratio = bitmap?.let { it.width.toFloat() / it.height } ?: knownRatio
+    SideEffect { if (ratio > 0f && knownRatio != ratio) knownRatio = ratio }
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        val ratio = bitmap.width.toFloat() / bitmap.height
+        if (bitmap == null) {
+            if (ratio > 0f) Spacer(Modifier.width(minOf(maxWidth, 320.dp * ratio)).aspectRatio(ratio))
+            else Text("Foto anexada", modifier.padding(6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            return@BoxWithConstraints
+        }
         val width = minOf(maxWidth, 320.dp * ratio)
         Image(
             remember(bitmap) { bitmap.asImageBitmap() },
@@ -292,7 +393,48 @@ private fun EmbeddedPhoto(embed: NoteEmbed, model: NotesViewModel, modifier: Mod
 }
 
 @Composable
-private fun LinkedNotePreview(note: Note, model: NotesViewModel, close: () -> Unit, open: () -> Unit) {
+private fun ImagePreview(embed: NoteEmbed, model: NotesViewModel, close: () -> Unit) {
+    var bitmap by remember(embed.id) { mutableStateOf<Bitmap?>(null) }
+    var loading by remember(embed.id) { mutableStateOf(true) }
+    LaunchedEffect(embed.id) {
+        bitmap = model.attachmentPreview(embed.id, 1)
+        loading = false
+    }
+    Dialog(onDismissRequest = close) {
+        BoxWithConstraints(Modifier.widthIn(max = 500.dp), contentAlignment = Alignment.Center) {
+            val image = bitmap
+            if (image != null) {
+                val ratio = image.width.toFloat() / image.height
+                val width = minOf(maxWidth, minOf(520.dp, maxHeight * 0.85f) * ratio)
+                Surface(shape = RoundedCornerShape(24.dp)) {
+                    Image(
+                        bitmap = remember(image) { image.asImageBitmap() },
+                        contentDescription = "Imagem anexada ampliada",
+                        modifier = Modifier.width(width).aspectRatio(ratio),
+                        contentScale = ContentScale.Fit,
+                    )
+                }
+            } else {
+                Surface(shape = RoundedCornerShape(24.dp)) {
+                    Box(Modifier.sizeIn(minWidth = 110.dp, minHeight = 96.dp).padding(20.dp),
+                        contentAlignment = Alignment.Center) {
+                        if (loading) CircularProgressIndicator(Modifier.size(28.dp))
+                        else Text("Imagem indisponível", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LinkedNotePreview(
+    note: Note,
+    model: NotesViewModel,
+    close: () -> Unit,
+    open: () -> Unit,
+    onViewImage: (NoteEmbed) -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val latestOpen by rememberUpdatedState(open)
     val sections by produceState(emptyList<EditorSection>(), note.body) {
@@ -332,9 +474,14 @@ private fun LinkedNotePreview(note: Note, model: NotesViewModel, close: () -> Un
                                 textDecoration = if (task.checked) TextDecoration.LineThrough else null)
                         }
                         section.attachment?.embed?.let { embed ->
-                            if (embed.kind == EmbedKind.Image) EmbeddedPhoto(embed, model)
-                            else Text("Nota vinculada", color = colors.primary,
-                                style = MaterialTheme.typography.labelMedium)
+                            if (embed.kind == EmbedKind.Image) {
+                                EmbeddedPhoto(
+                                    embed, model, Modifier.clip(RoundedCornerShape(16.dp))
+                                        .clickable(role = Role.Button, onClickLabel = "Ver imagem") { onViewImage(embed) },
+                                )
+                            } else {
+                                Text("Nota vinculada", color = colors.primary, style = MaterialTheme.typography.labelMedium)
+                            }
                         }
                     }
                     if (note.body.isBlank()) item { Text("Nota vazia", color = colors.onSurfaceVariant) }
@@ -348,22 +495,13 @@ private fun LinkedNotePreview(note: Note, model: NotesViewModel, close: () -> Un
 }
 
 @Composable
-private fun rememberMarkdownPreview(text: String): androidx.compose.ui.text.AnnotatedString {
-    val colors = MaterialTheme.colorScheme
-    return remember(text, colors) {
-        val spans = markdownSpans(text)
-        presentMarkdown(text, spans, MarkdownDisplay(spans), colors)
-    }
-}
-
-@Composable
 internal fun FeaturedPhotos(body: String, model: NotesViewModel) {
-    val images by produceState(emptyList<NoteEmbed>(), body) {
-        value = withContext(Dispatchers.Default) { latestImageEmbeds(body) }
+    val photos by produceState(PhotoSummary(), body) {
+        value = withContext(Dispatchers.Default) { featuredPhotoSummary(body) }
     }
-    if (images.isEmpty()) return
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        for (image in images) key(image.id) {
+    if (photos.thumbnails.isEmpty()) return
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        for (image in photos.thumbnails) key(image.id) {
             val bitmap = rememberAttachment(image, model, 8)
             if (bitmap != null) {
                 Surface(Modifier.size(32.dp), shape = RoundedCornerShape(8.dp)) {
@@ -371,6 +509,14 @@ internal fun FeaturedPhotos(body: String, model: NotesViewModel) {
                         modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 }
             }
+        }
+        if (photos.remaining > 0) {
+            Text(
+                "+${photos.remaining}",
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+            )
         }
     }
 }

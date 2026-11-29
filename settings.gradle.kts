@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "Noteme-android"
+rootProject.name = "NoteMe-Mobile"
 include(":app")

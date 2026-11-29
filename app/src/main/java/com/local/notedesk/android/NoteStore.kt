@@ -8,11 +8,13 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.security.MessageDigest
+import java.time.Instant
+import java.time.format.DateTimeParseException
 import java.util.UUID
 
 data class NoteListing(val notes: List<Note>, val unreadable: Int)
 
-class NoteConflict : IOException("O arquivo foi alterado fora do editor. Exporte esta edição para preservar seu texto.")
+class NoteConflict : IOException("O arquivo foi alterado fora do editor. Você pode salvar esta edição como uma nova nota.")
 
 class NoteStore(val directory: Path) {
     fun list(): NoteListing {
@@ -25,7 +27,9 @@ class NoteStore(val directory: Path) {
                     val id = UUID.fromString(path.fileName.toString().removeSuffix(".md"))
                     val bytes = Files.readAllBytes(path)
                     val text = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
-                    notes += Markdown.decode(id, text, Files.getLastModifiedTime(path).toMillis(), revision(bytes))
+                    val updatedAt = Files.getLastModifiedTime(path).toMillis()
+                    notes += Markdown.decode(id, text, updatedAt, revision(bytes))
+                        .copy(createdAt = readCreationDate(id) ?: updatedAt)
                 } catch (_: IOException) {
                     unreadable++
                 } catch (_: IllegalArgumentException) {
@@ -37,9 +41,12 @@ class NoteStore(val directory: Path) {
     }
 
     fun save(note: Note): Note {
+        if (!note.hasContent) throw IOException("A nota está vazia.")
         Files.createDirectories(directory)
         val path = directory.resolve("${note.id}.md")
         val bytes = Markdown.encode(note).toByteArray(Charsets.UTF_8)
+        val now = System.currentTimeMillis()
+        var createdAt = now
         writeAtomically(path, bytes) {
             val current = try {
                 revision(Files.readAllBytes(path))
@@ -47,8 +54,20 @@ class NoteStore(val directory: Path) {
                 null
             }
             if (current != note.revision) throw NoteConflict()
+            val recorded = readCreationDate(note.id)
+            createdAt = recorded ?: note.createdAt ?: if (current == null) now else Files.getLastModifiedTime(path).toMillis()
+            if (recorded == null) {
+                val timestamp = Instant.ofEpochMilli(createdAt).toString()
+                writeAtomically(creationPath(note.id), timestamp.toByteArray(Charsets.UTF_8))
+            }
         }
-        return note.copy(updatedAt = System.currentTimeMillis(), revision = revision(bytes))
+        return note.copy(updatedAt = now, revision = revision(bytes), createdAt = createdAt)
+    }
+
+    internal fun saveDraft(note: Note): Note? {
+        if (note.hasContent) return save(note)
+        if (note.revision != null) delete(note)
+        return null
     }
 
     fun delete(note: Note) {
@@ -62,10 +81,37 @@ class NoteStore(val directory: Path) {
             throw IOException("O arquivo mudou. Atualize a lista antes de apagar a nota.")
         }
         Files.deleteIfExists(path)
+        try {
+            Files.deleteIfExists(creationPath(note.id))
+        } catch (_: IOException) {
+            // The Markdown was already removed. A leftover date is ignored when listing pages.
+        }
     }
 
-    private fun revision(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    private fun creationPath(id: UUID): Path = directory.resolve(".$id.created")
+
+    private fun readCreationDate(id: UUID): Long? = try {
+        val bytes = Files.readAllBytes(creationPath(id))
+        Instant.parse(bytes.toString(Charsets.UTF_8)).toEpochMilli()
+    } catch (_: IOException) {
+        null
+    } catch (_: DateTimeParseException) {
+        null
+    } catch (_: ArithmeticException) {
+        null
+    }
+
+    private fun revision(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        val digits = "0123456789abcdef"
+        return buildString(digest.size * 2) {
+            for (byte in digest) {
+                val value = byte.toInt() and 255
+                append(digits[value ushr 4])
+                append(digits[value and 15])
+            }
+        }
+    }
 }
 
 internal fun writeAtomically(path: Path, bytes: ByteArray, beforeReplace: () -> Unit = {}) {

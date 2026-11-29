@@ -12,11 +12,15 @@ android {
         applicationId = "com.local.notedesk.android"
         minSdk = 26
         targetSdk = 37
-        versionCode = 11
-        versionName = "0.7.0"
+        versionCode = 27
+        versionName = "0.12.1"
+        resValue("string", "app_version", requireNotNull(versionName))
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        resValues = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -31,4 +35,12 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     testImplementation("junit:junit:4.13.2")
+}
+
+val updateVersion = requireNotNull(android.defaultConfig.versionName)
+tasks.register<Copy>("packageUpdate") {
+    dependsOn("assembleDebug")
+    from(layout.buildDirectory.file("outputs/apk/debug/app-debug.apk"))
+    into(layout.buildDirectory.dir("outputs/updates"))
+    rename { "NoteMe-$updateVersion.apk" }
 }

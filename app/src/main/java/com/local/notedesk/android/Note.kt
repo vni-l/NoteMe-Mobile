@@ -8,7 +8,9 @@ data class Note(
     val body: String = "",
     val updatedAt: Long = 0,
     val revision: String? = null,
+    val createdAt: Long? = null,
 ) {
+    val hasContent get() = title.isNotBlank() || body.isNotBlank()
     val displayTitle get() = title.trim().ifEmpty { "Sem título" }
     val exportName get() = displayTitle.replace(Regex("""[\p{Cntrl}/\\:*?"<>|]"""), "_").take(80) + ".md"
 }
@@ -18,10 +20,11 @@ object Markdown {
     fun encode(note: Note): String = "# ${note.title.replace(breaks, " ")}\n\n${note.body}"
 
     fun decode(id: UUID, text: String, updatedAt: Long, revision: String): Note {
-        val heading = text.substringBefore('\n').removeSuffix("\r")
-        val body = text.substringAfter('\n', "").let {
-            if (it.startsWith("\r\n")) it.drop(2) else it.removePrefix("\n")
-        }
+        val newline = text.indexOf('\n')
+        val heading = text.substring(0, if (newline < 0) text.length else newline).removeSuffix("\r")
+        var start = if (newline < 0) text.length else newline + 1
+        if (text.startsWith("\r\n", start)) start += 2 else if (text.getOrNull(start) == '\n') start++
+        val body = text.substring(start)
         return Note(id, heading.removePrefix("# "), body, updatedAt, revision)
     }
 }

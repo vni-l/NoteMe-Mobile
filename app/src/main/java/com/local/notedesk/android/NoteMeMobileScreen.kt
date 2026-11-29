@@ -1,7 +1,17 @@
 package com.local.notedesk.android
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -14,11 +24,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
@@ -27,20 +40,30 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private val light = lightColorScheme(
     primary = Color(0xFF52664D), background = Color(0xFFF8F8F5),
@@ -53,11 +76,51 @@ private val dark = darkColorScheme(
     surfaceContainer = Color(0xFF292D27),
 )
 
+enum class BackgroundTone(val label: String, val day: Color, val night: Color) {
+    Original("Original", light.background, dark.background),
+    Sage("Sálvia", Color(0xFFEDF3EA), Color(0xFF202720)),
+    Sand("Areia", Color(0xFFF6EFE4), Color(0xFF29251F)),
+    Mist("Névoa azul", Color(0xFFEBF1F5), Color(0xFF1D252B)),
+    Lavender("Lavanda", Color(0xFFF2EDF5), Color(0xFF28222C));
+
+    fun background(isDark: Boolean) = if (isDark) night else day
+
+    fun scheme(isDark: Boolean): ColorScheme {
+        val base = if (isDark) dark else light
+        if (this == Original) return base
+        val bg = background(isDark)
+        val ink = if (isDark) Color.White else Color.Black
+        fun layer(amount: Float) = androidx.compose.ui.graphics.lerp(bg, ink, amount)
+        return base.copy(background = bg, surface = bg, surfaceContainerLowest = bg,
+            surfaceContainerLow = layer(0.025f), surfaceContainer = layer(0.045f),
+            surfaceContainerHigh = layer(0.065f), surfaceContainerHighest = layer(0.085f))
+    }
+}
+
+private enum class HomeTip(val title: String, val message: String) {
+    NoteActions("Ações da nota", "Segure uma nota para apagar ou fixar no topo."),
+    Library(
+        "Organize suas notas na Biblioteca",
+        "Deslize abaixo da busca ou toque na bolinha da direita. Use Nova pasta e segure uma nota para movê-la.",
+    ),
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NoteDeskScreen(model: NotesViewModel, choosePhoto: () -> Unit, importPage: () -> Unit, export: (Note?) -> Unit) {
+fun NoteMeMobileScreen(model: NotesViewModel, choosePhoto: () -> Unit, importPage: () -> Unit, export: (Note?) -> Unit) {
     val state by model.ui.collectAsStateWithLifecycle()
     val draft = state.draft
+    val noteUiState = rememberSaveableStateHolder()
+    val homePager = rememberPagerState { 2 }
+    val onLibrary = homePager.settledPage == 1
+    var creatingFolder by rememberSaveable { mutableStateOf(false) }
+    val retainedNotes = remember(draft?.id, state.noteHistory) { (state.noteHistory + listOfNotNull(draft?.id)).toSet() }
+    val previousNotes = remember { mutableSetOf<java.util.UUID>() }
+    LaunchedEffect(retainedNotes) {
+        (previousNotes - retainedNotes).forEach { noteUiState.removeState(it.toString()) }
+        previousNotes.clear()
+        previousNotes.addAll(retainedNotes)
+    }
     var newPageFocusId by remember { mutableStateOf<java.util.UUID?>(null) }
     var settings by rememberSaveable { mutableStateOf(false) }
     var editingWorkspace by rememberSaveable { mutableStateOf(false) }
@@ -65,49 +128,61 @@ fun NoteDeskScreen(model: NotesViewModel, choosePhoto: () -> Unit, importPage: (
     var query by rememberSaveable { mutableStateOf("") }
     var search by rememberSaveable { mutableStateOf(NoteSearch.All) }
     var discard by remember { mutableStateOf(false) }
+    var homeTip by rememberSaveable { mutableStateOf<HomeTip?>(null) }
     val focus = LocalFocusManager.current
     val screenKeyboard = LocalSoftwareKeyboardController.current
 
     if (!state.workspaceReady || editingWorkspace) {
-        MaterialTheme(colorScheme = if (state.dark) dark else light) {
+        var selected by rememberSaveable { mutableStateOf(state.backgroundTone) }
+        MaterialTheme(colorScheme = remember(selected, state.dark) { selected.scheme(state.dark) }) {
             WorkspaceSetup(
-                state, choosePhoto,
-                finish = { model.saveWorkspace(it); editingWorkspace = false },
+                state, choosePhoto, selected, { selected = it },
+                finish = { model.saveWorkspace(it, selected); editingWorkspace = false },
                 cancel = if (state.workspaceReady) ({ editingWorkspace = false }) else null,
             )
         }
         return
     }
 
+    val pendingTip = when {
+        state.homeTipPending -> HomeTip.NoteActions
+        state.libraryTipPending -> HomeTip.Library
+        else -> null
+    }
+    val canShowTip = homeTip == null && draft == null && !state.busy && !settings
+    LaunchedEffect(pendingTip, canShowTip) {
+        if (canShowTip && pendingTip != null) {
+            homeTip = pendingTip
+            when (pendingTip) {
+                HomeTip.NoteActions -> model.markHomeTipShown()
+                HomeTip.Library -> model.markLibraryTipShown()
+            }
+        }
+    }
+
     fun goBack() {
         focus.clearFocus()
         screenKeyboard?.hide()
-        model.open(null)
+        model.backFromNote()
     }
 
     BackHandler(draft != null) { goBack() }
-    MaterialTheme(colorScheme = if (state.dark) dark else light) {
-        Scaffold(
+    MaterialTheme(colorScheme = remember(state.dark, state.backgroundTone) { state.backgroundTone.scheme(state.dark) }) {
+        if (settings && draft == null) {
+            MobileSettings(
+                state = state, location = model.location,
+                onBack = { settings = false },
+                onProfile = { editingWorkspace = true },
+                onTheme = model::theme,
+                onImport = { settings = false; importPage() },
+                onExportPage = { selectingExport = true },
+                onExportAll = { export(null) },
+            )
+        } else Scaffold(
             topBar = {
                 TopAppBar(
                     title = {
-                        if (draft == null) Row(verticalAlignment = Alignment.CenterVertically) {
-                            Image(
-                                painterResource(if (state.dark) R.drawable.notedesk_brand_dark else R.drawable.notedesk_brand_light),
-                                contentDescription = null,
-                                modifier = Modifier.size(23.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            val colors = MaterialTheme.colorScheme
-                            Text(
-                                buildAnnotatedString {
-                                    append("Note")
-                                    withStyle(SpanStyle(color = colors.onSurface.copy(alpha = 0.64f))) { append("Me") }
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                        if (draft == null) NoteMeBrand(state.dark)
                     },
                     navigationIcon = {
                         if (draft != null) TextButton(onClick = { goBack() }) { Text("Voltar") }
@@ -122,17 +197,20 @@ fun NoteDeskScreen(model: NotesViewModel, choosePhoto: () -> Unit, importPage: (
                 )
             },
             floatingActionButton = {
-                if (draft == null && !state.busy) {
+                if (draft == null && !state.busy && (!onLibrary || state.libraryReadable)) {
                     ExtendedFloatingActionButton(
                         onClick = {
                             focus.clearFocus()
-                            val page = Note()
-                            newPageFocusId = page.id
-                            model.open(page)
+                            if (onLibrary) {
+                                screenKeyboard?.hide()
+                                creatingFolder = true
+                            } else {
+                                newPageFocusId = model.newPage()
+                            }
                         },
                         containerColor = if (state.dark) Color(0xFFC2D2B4) else Color(0xFF40583D),
                         contentColor = if (state.dark) Color(0xFF22331E) else Color(0xFFF8FBF3),
-                    ) { Text("Nova página") }
+                    ) { Text(if (onLibrary) "Nova pasta" else "Nova página") }
                 }
             },
         ) { insets ->
@@ -142,21 +220,28 @@ fun NoteDeskScreen(model: NotesViewModel, choosePhoto: () -> Unit, importPage: (
             ) {
                 state.error?.let { error ->
                     Text(error, color = MaterialTheme.colorScheme.error)
+                    if (draft?.hasContent == true && state.dirty) {
+                        TextButton(enabled = !state.busy, onClick = model::saveAsCopy) { Text("Salvar como nova nota") }
+                    }
                     Row {
-                        TextButton(onClick = { if (draft == null) model.reload() else model.flush() }) {
+                        TextButton(enabled = !state.busy, onClick = { if (draft == null) model.reload() else model.flush() }) {
                             Text("Tentar novamente")
                         }
                         if (draft != null) TextButton(onClick = { discard = true }) { Text("Sair da edição") }
                     }
                 }
                 if (draft == null) {
-                    NotesList(
-                        state = state, query = query, onQueryChange = { query = it },
-                        search = search, onSearchChange = { search = it }, model = model,
-                        open = { focus.clearFocus(); screenKeyboard?.hide(); model.open(it) },
-                    )
+                    noteUiState.SaveableStateProvider("home") {
+                        NoteHome(
+                            state = state, query = query, onQueryChange = { query = it },
+                            search = search, onSearchChange = { search = it }, model = model,
+                            pager = homePager, creatingFolder = creatingFolder,
+                            closeCreate = { creatingFolder = false },
+                            open = { focus.clearFocus(); screenKeyboard?.hide(); model.open(it) },
+                        )
+                    }
                 } else {
-                    key(draft.id) {
+                    noteUiState.SaveableStateProvider(draft.id.toString()) {
                         NoteEditor(
                             draft, state.notes, state.busy, state.dirty, state.saving, state.error != null, model,
                             focusNewTitle = newPageFocusId == draft.id,
@@ -166,40 +251,13 @@ fun NoteDeskScreen(model: NotesViewModel, choosePhoto: () -> Unit, importPage: (
                 }
             }
         }
-        if (settings) {
+        val visibleTip = homeTip
+        if (visibleTip != null && draft == null) {
             AlertDialog(
-                onDismissRequest = { settings = false },
-                title = { Text("Ajustes") },
-                text = {
-                    Column(
-                        Modifier.verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Text("Aparência")
-                        SingleChoiceSegmentedButtonRow {
-                            SegmentedButton(!state.dark, { model.theme(false) }, SegmentedButtonDefaults.itemShape(0, 2)) {
-                                Text("Claro")
-                            }
-                            SegmentedButton(state.dark, { model.theme(true) }, SegmentedButtonDefaults.itemShape(1, 2)) {
-                                Text("Escuro")
-                            }
-                        }
-                        TextButton(onClick = { settings = false; editingWorkspace = true }) {
-                            Text("Nome e foto do espaço")
-                        }
-                        Text("Arquivos das páginas")
-                        Text(model.location, style = MaterialTheme.typography.bodySmall)
-                        Text("O Android restringe o acesso a este diretório.")
-                        TextButton(enabled = !state.busy, onClick = { settings = false; importPage() }) {
-                            Text("Importar Markdown")
-                        }
-                        if (state.notes.isNotEmpty()) {
-                            TextButton(onClick = { settings = false; selectingExport = true }) { Text("Exportar uma página") }
-                            TextButton(onClick = { settings = false; export(null) }) { Text("Exportar todas (.zip)") }
-                        }
-                    }
-                },
-                confirmButton = { TextButton(onClick = { settings = false }) { Text("Fechar") } },
+                onDismissRequest = { homeTip = null },
+                title = { Text(visibleTip.title) },
+                text = { Text(visibleTip.message) },
+                confirmButton = { TextButton(onClick = { homeTip = null }) { Text("Entendi") } },
             )
         }
         if (selectingExport) {
@@ -236,13 +294,16 @@ fun NoteDeskScreen(model: NotesViewModel, choosePhoto: () -> Unit, importPage: (
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NotesList(
+private fun ColumnScope.NoteHome(
     state: NotesState,
     query: String,
     onQueryChange: (String) -> Unit,
     search: NoteSearch,
     onSearchChange: (NoteSearch) -> Unit,
     model: NotesViewModel,
+    pager: PagerState,
+    creatingFolder: Boolean,
+    closeCreate: () -> Unit,
     open: (Note) -> Unit,
 ) {
     val results by produceState(state.notes, state.notes, query, search) {
@@ -256,19 +317,18 @@ private fun NotesList(
             }
         }
     }
-    val home = remember(state.notes, results, state.pinnedNoteId, query.isBlank()) {
-        homeNotes(state.notes, results, state.pinnedNoteId, searching = query.isNotBlank())
+    val recentList = rememberLazyListState()
+    var previousPin by rememberSaveable { mutableStateOf(state.pinnedNoteId?.toString()) }
+    LaunchedEffect(state.pinnedNoteId) {
+        val pin = state.pinnedNoteId?.toString()
+        if (pin != null && pin != previousPin) recentList.requestScrollToItem(0)
+        previousPin = pin
     }
-    var spotlightId by rememberSaveable { mutableStateOf<String?>(null) }
-    val selected = state.notes.firstOrNull { it.id.toString() == spotlightId }
-    var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
-    val toDelete = state.notes.firstOrNull { it.id.toString() == deleteId }
+    val libraryList = rememberLazyListState()
+    var expandedFolder by rememberSaveable { mutableStateOf<String?>(null) }
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val list = androidx.compose.foundation.lazy.rememberLazyListState()
-    LaunchedEffect(state.pinnedNoteId) {
-        if (state.pinnedNoteId != null) list.scrollToItem(0)
-    }
+    val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().padding(top = 10.dp),
@@ -280,6 +340,8 @@ private fun NotesList(
             maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
     Spacer(Modifier.height(12.dp))
+    var searchFocused by remember { mutableStateOf(false) }
+    val keyboardVisible = rememberKeyboardVisible()
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = colors.surfaceContainer,
@@ -289,10 +351,11 @@ private fun NotesList(
             PageField(
                 value = query, onChange = onQueryChange, hint = "Buscar nas páginas", label = "Busca",
                 readOnly = false, singleLine = true, style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.onFocusChanged { searchFocused = it.isFocused },
             )
         }
     }
-    FlowRow(
+    if (searchFocused && keyboardVisible) FlowRow(
         Modifier.fillMaxWidth().padding(top = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -306,6 +369,72 @@ private fun NotesList(
     }
     if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (state.unreadable > 0) Text("Arquivos que não puderam ser lidos: ${state.unreadable}.")
+    Row(
+        Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        listOf("Recentes", "Biblioteca").forEachIndexed { index, tab ->
+            val selected = pager.currentPage == index
+            val interaction = remember { MutableInteractionSource() }
+            Box(
+                Modifier.size(48.dp, 30.dp)
+                    .semantics { contentDescription = tab }
+                    .selectable(
+                        selected = selected,
+                        interactionSource = interaction,
+                        indication = null,
+                        role = Role.Tab,
+                        onClick = { scope.launch { pager.animateScrollToPage(index) } },
+                    ),
+                contentAlignment = if (index == 0) Alignment.CenterEnd else Alignment.CenterStart,
+            ) {
+                Box(
+                    Modifier.padding(horizontal = 7.dp).size(8.dp)
+                        .indication(interaction, ripple(bounded = false, radius = 12.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(if (selected) 7.dp else 4.dp).background(
+                        colors.primary.copy(alpha = if (selected) 1f else 0.36f), CircleShape,
+                    ))
+                }
+            }
+        }
+    }
+    HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth().weight(1f)) { page ->
+        if (page == 0) {
+            Column(Modifier.fillMaxSize()) {
+                RecentNotes(state, results, query, recentList, model, open)
+            }
+        } else {
+            LibraryScreen(
+                state, results, query.isNotBlank(), libraryList, expandedFolder,
+                onFolderExpanded = { expandedFolder = it }, creatingFolder = creatingFolder,
+                closeCreate = closeCreate, model = model, open = open,
+                onMoveRequested = { focus.clearFocus(); keyboard?.hide() },
+            )
+        }
+    }
+}
+
+@Composable
+private fun RecentNotes(
+    state: NotesState,
+    results: List<Note>,
+    query: String,
+    list: LazyListState,
+    model: NotesViewModel,
+    open: (Note) -> Unit,
+) {
+    val home = remember(state.notes, results, state.pinnedNoteId, query.isBlank()) {
+        homeNotes(state.notes, results, state.pinnedNoteId, searching = query.isNotBlank())
+    }
+    var spotlightId by rememberSaveable { mutableStateOf<String?>(null) }
+    val selected = state.notes.firstOrNull { it.id.toString() == spotlightId }
+    var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    val toDelete = state.notes.firstOrNull { it.id.toString() == deleteId }
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val colors = MaterialTheme.colorScheme
     if (!state.busy && home.pages.isEmpty() && state.error == null) {
         Text(
             if (query.isBlank()) "Crie sua primeira página ou importe um arquivo Markdown."
@@ -401,10 +530,10 @@ private fun NoteCardContent(
     showDetails: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
-    val preview = remember(note.body, expanded) {
-        if (expanded) noteExcerpt(note.body, 640)
-        else noteExcerpt(note.body, 160).lineSequence().firstOrNull().orEmpty()
-    }
+    val date = rememberNoteDate(note)
+    val preview = rememberMarkdownExcerpt(
+        note.body, if (expanded) 640 else 160, firstLineOnly = !expanded,
+    )
     Column(
         Modifier.padding(horizontal = if (expanded) 20.dp else 8.dp)
             .padding(vertical = if (expanded) 20.dp else 14.dp),
@@ -436,7 +565,30 @@ private fun NoteCardContent(
             )
         }
         if (expanded && showDetails) FeaturedTasks(note.body)
+        if (showDetails && date != null) {
+            Text(
+                date, Modifier.align(Alignment.End),
+                color = colors.onSurfaceVariant.copy(alpha = 0.44f),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
+            )
+        }
     }
+}
+
+@Composable
+internal fun rememberNoteDate(note: Note): String? = remember(note.createdAt, note.updatedAt) {
+    (note.createdAt ?: note.updatedAt).takeIf { it > 0L }?.let {
+        noteCardDate.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()))
+    }
+}
+
+private val noteCardDate = DateTimeFormatter.ofPattern("dd/MM/yy", Locale.ROOT)
+
+@Composable
+private fun rememberKeyboardVisible(): Boolean {
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    return remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }.value
 }
 
 @Composable
@@ -452,6 +604,7 @@ private fun NoteEditor(
     onTitleFocusHandled: () -> Unit,
 ) {
     val titleFocus = remember { FocusRequester() }
+    var bodyTip by rememberSaveable { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(focusNewTitle, busy) {
         if (focusNewTitle && !busy && titleFocus.requestFocus()) {
@@ -461,22 +614,29 @@ private fun NoteEditor(
         }
     }
     val otherNotes = remember(notes, draft.id) { notes.filterNot { it.id == draft.id } }
-    val ime = WindowInsets.ime
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val keyboardVisible by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
+    val keyboardVisible = rememberKeyboardVisible()
+    val editorFocus = LocalFocusManager.current
+    var keyboardWasVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(keyboardVisible, editorFocus) {
+        // Compose keeps the handle with the focused field even when its cursor brush is transparent.
+        if (keyboardWasVisible && !keyboardVisible) editorFocus.clearFocus()
+        keyboardWasVisible = keyboardVisible
+    }
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(
             Modifier.widthIn(max = 680.dp).fillMaxWidth().fillMaxHeight()
                 .padding(horizontal = 8.dp, vertical = 12.dp),
         ) {
-            EditorHeader()
+            EditorHeader(bodyTip = bodyTip, dismissTip = { bodyTip = false })
             Spacer(Modifier.height(12.dp))
             PageField(
                 value = draft.title, onChange = { model.edit(title = it) },
-                hint = "Sem título", label = "Título", readOnly = busy, singleLine = true,
+                hint = "Sem título",
+                label = "Título", readOnly = busy, singleLine = true,
                 modifier = Modifier.focusRequester(titleFocus),
                 placeholderAlpha = 0.48f,
+                cursorVisible = keyboardVisible,
                 style = MaterialTheme.typography.headlineLarge.copy(
                     fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold,
                     letterSpacing = (-0.9).sp,
@@ -487,23 +647,39 @@ private fun NoteEditor(
             Spacer(Modifier.height(16.dp))
             EmbeddedEditor(
                 draft = draft, notes = otherNotes, model = model, readOnly = busy,
+                cursorVisible = keyboardVisible, showPlaceholder = draft.body.isBlank(),
                 style = MaterialTheme.typography.bodyLarge.copy(
                     fontFamily = FontFamily.SansSerif, lineHeight = 28.sp,
                 ),
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                when {
-                    failed -> "Falha ao salvar"
-                    saving -> "Salvando…"
-                    dirty -> "Alterações pendentes"
-                    draft.revision != null -> "Página salva"
-                    else -> "Salvamento automático"
+                onBodyFocused = {
+                    if (model.takeFirstEditorTip(draft.id)) bodyTip = true
                 },
-                color = colors.onSurfaceVariant,
-                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.weight(1f).clipToBounds(),
             )
-            if (!keyboardVisible) EditorCount(draft.body)
+            val status = when {
+                failed -> "Falha ao salvar"
+                !draft.hasContent -> if (draft.revision == null) "Salvamento automático" else "Página vazia"
+                saving -> "Salvando…"
+                dirty -> "Alterações pendentes"
+                draft.revision != null -> "Página salva"
+                else -> "Salvamento automático"
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!keyboardVisible) {
+                    Box(Modifier.weight(1f)) { EditorCount(draft.body) }
+                }
+                Text(
+                    status,
+                    modifier = Modifier.weight(if (keyboardVisible) 1f else 0.85f),
+                    color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium,
+                    textAlign = TextAlign.End,
+                )
+            }
         }
     }
 }
@@ -517,17 +693,20 @@ private fun EditorCount(body: String) {
         }
     }
     count?.let {
-        Spacer(Modifier.height(3.dp))
         Text(
             "${it.words} palavras · ${it.characters} caracteres",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelMedium,
         )
     }
 }
 
 @Composable
-private fun EditorHeader(folderName: String? = null) {
+private fun EditorHeader(
+    bodyTip: Boolean,
+    dismissTip: () -> Unit,
+    folderName: String? = null,
+) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(
@@ -536,8 +715,45 @@ private fun EditorHeader(folderName: String? = null) {
             style = MaterialTheme.typography.labelSmall,
             letterSpacing = 1.8.sp,
         )
-        Text("/ para formatar", color = colors.onSurfaceVariant.copy(alpha = 0.60f),
-            style = MaterialTheme.typography.labelSmall)
+        Box {
+            Text(
+                "Digite \"/\" para formatar",
+                color = colors.onSurfaceVariant.copy(alpha = 0.60f),
+                style = MaterialTheme.typography.labelSmall,
+            )
+            if (bodyTip) EditorTipPopup(dismissTip)
+        }
+    }
+}
+
+@Composable
+private fun EditorTipPopup(dismiss: () -> Unit) {
+    val offset = with(LocalDensity.current) { IntOffset(0, 26.dp.roundToPx()) }
+    val accessibility = LocalAccessibilityManager.current
+    val dismissNow by rememberUpdatedState(dismiss)
+    LaunchedEffect(accessibility) {
+        delay(accessibility?.calculateRecommendedTimeoutMillis(
+            originalTimeoutMillis = 9_000, containsText = true, containsControls = true,
+        ) ?: 9_000L)
+        dismissNow()
+    }
+    Popup(
+        alignment = Alignment.TopEnd,
+        offset = offset,
+        onDismissRequest = dismiss,
+        properties = PopupProperties(focusable = false),
+    ) {
+        Surface(
+            modifier = Modifier.widthIn(max = 270.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            shadowElevation = 6.dp,
+        ) {
+            Column(Modifier.padding(start = 16.dp, top = 14.dp, end = 12.dp, bottom = 4.dp)) {
+                Text("Escreva \"/\" para abrir o menu de ferramentas.", style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = dismiss, modifier = Modifier.align(Alignment.End)) { Text("Entendi") }
+            }
+        }
     }
 }
 
@@ -545,13 +761,14 @@ private fun EditorHeader(folderName: String? = null) {
 private fun PageField(
     value: String,
     onChange: (String) -> Unit,
-    hint: String,
+    hint: String?,
     label: String,
     readOnly: Boolean,
     style: androidx.compose.ui.text.TextStyle,
     modifier: Modifier = Modifier,
     singleLine: Boolean = false,
     placeholderAlpha: Float = 1f,
+    cursorVisible: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
@@ -561,7 +778,7 @@ private fun PageField(
         modifier = modifier.fillMaxWidth().heightIn(min = 48.dp)
             .semantics { contentDescription = label },
         textStyle = style.copy(color = colors.onSurface),
-        cursorBrush = SolidColor(colors.primary),
+        cursorBrush = SolidColor(if (cursorVisible) colors.primary else Color.Transparent),
         readOnly = readOnly,
         singleLine = singleLine,
         keyboardOptions = KeyboardOptions(imeAction = if (singleLine) ImeAction.Next else ImeAction.Default),
@@ -570,7 +787,7 @@ private fun PageField(
         }),
         decorationBox = { innerField ->
             Box(if (singleLine) Modifier.fillMaxWidth() else Modifier.fillMaxSize(), contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart) {
-                if (value.isBlank()) Text(hint, color = colors.onSurfaceVariant.copy(alpha = placeholderAlpha), style = style)
+                if (hint != null && value.isBlank()) Text(hint, color = colors.onSurfaceVariant.copy(alpha = placeholderAlpha), style = style)
                 innerField()
             }
         },

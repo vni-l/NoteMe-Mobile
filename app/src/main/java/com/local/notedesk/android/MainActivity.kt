@@ -7,6 +7,13 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import android.widget.Toast
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 
 class MainActivity : ComponentActivity() {
     private val model: NotesViewModel by viewModels()
@@ -36,20 +43,40 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            NoteDeskScreen(
+            var partialName by rememberSaveable { mutableStateOf<String?>(null) }
+            var warning by rememberSaveable { mutableStateOf("") }
+            NoteMeMobileScreen(
                 model = model,
                 choosePhoto = { choosePhoto.launch("image/*") },
                 importPage = { importPage.launch(arrayOf("*/*")) },
                 export = { note ->
                     model.prepareExport(
                         note,
-                        ready = { name, archive ->
-                            if (archive) exportArchive.launch(name) else export.launch(name)
+                        ready = { name, archive, result ->
+                            if (result?.partial == true) {
+                                warning = "Notas ilegíveis: ${result.unreadableNotes}. Imagens ausentes: ${result.missingImages}. Deseja exportar os arquivos disponíveis?"
+                                partialName = name
+                            } else if (archive) exportArchive.launch(name) else export.launch(name)
                         },
                         failed = { exportResult(false) },
                     )
                 },
             )
+            partialName?.let { name ->
+                val cancel = {
+                    partialName = null
+                    model.finishExport(null, ::exportResult)
+                }
+                AlertDialog(
+                    onDismissRequest = cancel,
+                    title = { Text("Exportação parcial") },
+                    text = { Text(warning) },
+                    confirmButton = {
+                        TextButton(onClick = { partialName = null; exportArchive.launch(name) }) { Text("Exportar disponíveis") }
+                    },
+                    dismissButton = { TextButton(onClick = cancel) { Text("Cancelar") } },
+                )
+            }
         }
     }
 

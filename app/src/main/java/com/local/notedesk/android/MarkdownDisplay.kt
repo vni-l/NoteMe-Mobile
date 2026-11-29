@@ -9,18 +9,17 @@ internal data class MarkdownMarker(
     val visibleEnd get() = visibleStart + replacement.length
 }
 
-internal class MarkdownDisplay(
-    spans: List<MarkdownSpan>,
-    selectionStart: Int = -1,
-    selectionEnd: Int = -1,
-) {
-    val active = spans.filter {
-        if (selectionStart == selectionEnd) {
-            selectionStart in it.contentStart..it.contentEnd ||
-                (selectionStart > it.start && selectionStart < it.end)
-        }
-        else selectionStart < it.end && selectionEnd > it.start
-    }.toSet()
+internal fun activeMarkdownSpans(spans: List<MarkdownSpan>, start: Int, end: Int): Set<MarkdownSpan> {
+    if (start < 0) return emptySet()
+    return spans.filterTo(mutableSetOf()) {
+        if (start == end) start in it.contentStart..it.contentEnd || (start > it.start && start < it.end)
+        else start < it.end && end > it.start
+    }
+}
+
+internal class MarkdownDisplay(spans: List<MarkdownSpan>, val active: Set<MarkdownSpan>) {
+    constructor(spans: List<MarkdownSpan>, selectionStart: Int = -1, selectionEnd: Int = -1) :
+        this(spans, activeMarkdownSpans(spans, selectionStart, selectionEnd))
 
     val markers = buildList<MarkdownMarker> {
         var hidden = 0

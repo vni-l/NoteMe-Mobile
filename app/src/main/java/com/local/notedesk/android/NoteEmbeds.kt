@@ -102,22 +102,28 @@ internal fun latestPendingTasks(body: String): List<String> {
     return latest.reversed()
 }
 
-internal fun noteExcerpt(body: String, limit: Int): String = buildString {
+internal fun noteExcerpt(body: String, limit: Int, completeLastLine: Boolean = false): String = buildString {
     for (section in editorSections(body)) {
         val part = section.text
-        append(body, part.start, minOf(part.end, part.start + (limit - length)))
+        val cutoff = minOf(part.end, part.start + (limit - length))
+        val end = if (completeLastLine && cutoff < part.end) {
+            // Markdown spans in the editor are line-local. Keep the closing delimiter for parsing.
+            val newline = body.indexOf('\n', cutoff)
+            if (newline in cutoff until part.end) newline else part.end
+        } else cutoff
+        append(body, part.start, end)
         if (length >= limit) break
         if (section.hasBlock && isNotEmpty() && last() != '\n') append('\n')
     }
 }.trim()
 
-internal fun latestImageEmbeds(body: String): List<NoteEmbed> {
-    val latest = ArrayDeque<NoteEmbed>(3)
+internal data class PhotoSummary(val thumbnails: List<NoteEmbed> = emptyList(), val remaining: Int = 0)
+
+internal fun featuredPhotoSummary(body: String): PhotoSummary {
+    val seen = mutableSetOf<UUID>()
+    val thumbnails = mutableListOf<NoteEmbed>()
     for (embed in noteEmbeds(body)) {
-        if (embed.kind != EmbedKind.Image) continue
-        latest.remove(embed)
-        if (latest.size == 3) latest.removeFirst()
-        latest.addLast(embed)
+        if (embed.kind == EmbedKind.Image && seen.add(embed.id) && thumbnails.size < 3) thumbnails += embed
     }
-    return latest.reversed()
+    return PhotoSummary(thumbnails, seen.size - thumbnails.size)
 }

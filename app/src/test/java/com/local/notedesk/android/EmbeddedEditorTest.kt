@@ -29,10 +29,11 @@ class EmbeddedEditorTest {
         assertNull(editorSections("Literal: ${ref.trimEnd()}").single().attachment)
     }
 
-    @Test fun mostRecentThreePhotosAreDistinctAndIgnoreNoteLinks() {
-        val photos = (1..4).map { NoteEmbed(EmbedKind.Image, UUID.randomUUID()) }
+    @Test fun firstThreePhotosAndOverflowAreDistinctAndIgnoreNoteLinks() {
+        val photos = (1..5).map { NoteEmbed(EmbedKind.Image, UUID.randomUUID()) }
         val link = NoteEmbed(EmbedKind.Note, UUID.randomUUID())
         val body = (photos + link + photos[1]).joinToString("") { requireNotNull(insertEmbed("/", 0, it)).text }
-        assertEquals(listOf(photos[1], photos[3], photos[2]), latestImageEmbeds(body))
+        assertEquals(PhotoSummary(photos.take(3), remaining = 2), featuredPhotoSummary(body))
+        assertEquals(PhotoSummary(), featuredPhotoSummary("Sem fotos"))
     }
 }
