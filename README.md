@@ -1,4 +1,4 @@
-# NoteMe Mobile
+# Vibrancy.
 
 Seu espaço pessoal para escrever, organizar ideias e conectar notas no Android. O NoteMe guarda o conteúdo no aparelho, funciona offline e permite levar seus arquivos em Markdown e ZIP para outros aplicativos.
 
