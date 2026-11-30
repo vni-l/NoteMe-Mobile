@@ -1,21 +1,21 @@
 # Vibrancy.
 
-Seu espaço pessoal para escrever, organizar ideias e conectar notas no Android. O NoteMe guarda o conteúdo no aparelho, funciona offline e permite levar seus arquivos em Markdown e ZIP para outros aplicativos.
+Seu espaço pessoal para escrever, organizar ideias e conectar notas no Android. O Vibrancy guarda o conteúdo no aparelho, funciona offline e permite levar seus arquivos em Markdown e ZIP para outros aplicativos.
 
-[Baixar o preview 0.13.1](https://github.com/vni-l/NoteMe-Mobile/releases/tag/v0.13.1) · [Ver versões e correções](https://github.com/vni-l/NoteMe-Mobile/releases)
+[Baixar o preview 0.13.8](https://github.com/vni-l/Vibrancy/releases/tag/v0.13.8) · [Ver versões e correções](https://github.com/vni-l/Vibrancy/releases)
 
 ## Beta, preview e versão oficial
 
 | Canal | Exemplo | Identificação no GitHub |
 | --- | --- | --- |
-| Beta de teste | NoteMe 0.13.1, 0.13.2 e seguintes | Preview no título e Pre-release |
-| Oficial estável | NoteMe 0.13, 0.14 e seguintes | Número com dois componentes |
+| Beta de teste | Vibrancy 0.13.8, 0.13.9 e seguintes | Preview no título e Pre-release |
+| Oficial estável | Vibrancy 0.13, 0.14 e seguintes | Número com dois componentes |
 
 O último número de uma versão com três componentes identifica a sequência de testes daquela série. Assim, 0.13.1 e 0.13.2 são betas da série 0.13. A versão oficial aprovada dessa série será 0.13. As versões históricas com final zero, como 0.13.0, também foram classificadas como preview.
 
-Os APKs disponíveis até o momento pertencem ao canal de teste. Consulte [as versões publicadas](https://github.com/vni-l/NoteMe-Mobile/releases) para o APK e as correções de cada preview.
+Os APKs disponíveis até o momento pertencem ao canal de teste. Consulte [as versões publicadas](https://github.com/vni-l/Vibrancy/releases) para o APK e as correções de cada preview.
 
-O nome exibido pelo Android e nos Ajustes acompanha essa numeração. O identificador do aplicativo é `com.local.notedesk.android`. O contador interno `versionCode` aumenta a cada atualização, inclusive ao promover uma beta para oficial. A 0.13.1 usa o contador 30. Atualizar exige o mesmo identificador, o mesmo certificado e um contador superior ao da versão instalada.
+A partir da beta 0.13.6, o nome exibido no Android é Vibrancy. A tela de Ajustes mostra o número da versão. O identificador do aplicativo é `com.local.notedesk.android`. O contador interno `versionCode` aumenta a cada atualização, inclusive ao promover uma beta para oficial. A 0.13.1 usa o contador 30. Atualizar exige o mesmo identificador, o mesmo certificado e um contador superior ao da versão instalada.
 
 A [convenção completa](VERSOES.md) também descreve as pastas locais Beta-teste e Estável-oficial.
 
@@ -33,11 +33,18 @@ Digite `/` para abrir o menu de ferramentas. Escolha **Formatação** para negri
 
 A remoção automática de marcação atua sobre estilos reconhecidos e exclusões de um caractere com a composição do teclado encerrada. O editor realça o conjunto de formatos oferecido pelo menu.
 
+Na beta local 0.13.5, marcadores incompletos escritos manualmente permanecem literais, inclusive ao digitar `**` antes de uma palavra. A marcação completa passa a ser interpretada pelo editor. Prefixos de título, citação e lista são reconhecidos quando há conteúdo após o prefixo.
+
+Com o teclado aberto, as setas do rodapé desfazem e refazem até cinco ações da página. A digitação ou exclusão adjacente é agrupada por palavra, com pausa máxima de 750 ms. Espaços horizontais não criam uma ação isolada e quebras de linha encerram o grupo. Refazer recupera a posição do cursor registrada para a ação. O histórico é temporário e uma nova edição após desfazer invalida as ações de refazer.
+
+No modo de leitura, o contador considera letras, espaços e pontuação do corpo visível e as descrições das tarefas. Delimitadores ocultos, controles e referências de anexos não entram na contagem. Uma palavra é um trecho separado por espaço que contém ao menos uma letra Unicode. Com o teclado aberto, o contador fica oculto e o rodapé mostra as setas e o estado de salvamento. A partir da beta 0.13.6, a última contagem fica em memória enquanto a nota está aberta. Ao voltar à leitura, o app reaproveita o total e recalcula as linhas alteradas quando pertencem ao mesmo bloco de texto. O app faz a contagem completa quando a edição muda a estrutura da nota.
+
+
 ## Organize e personalize
 
-**Recentes** reúne as páginas pela última alteração. A nota mais recente recebe uma prévia maior, miniaturas de até três fotos e um contador para as demais. Segure uma nota para fixá-la no destaque ou apagá-la com confirmação.
+**Recentes** reúne as páginas pela última alteração. A nota mais recente recebe uma prévia maior, miniaturas de até três fotos e um contador para as demais. Segure uma nota para fixá-la no destaque ou apagá-la com confirmação. As prévias de Recentes são preparadas em segundo plano e reutilizadas em memória por revisão.
 
-Deslize abaixo da busca para abrir a **Biblioteca**. Crie pastas, expanda uma delas para consultar suas notas e segure uma página para movê-la. Excluir uma pasta devolve suas notas à lista Sem pasta. A busca permite filtrar por título ou conteúdo enquanto o campo está em edição.
+Deslize abaixo da busca para abrir a **Biblioteca**. Crie pastas, expanda uma delas para consultar suas notas e segure uma página para movê-la. O ícone muda para uma pasta aberta enquanto a lista está expandida. Excluir uma pasta devolve suas notas à lista Sem pasta. A busca permite filtrar por título ou conteúdo enquanto o campo está em edição.
 
 No primeiro acesso, o app apresenta suas ferramentas e permite escolher nome, foto de perfil e fundo. Essas opções também ficam em **Ajustes → Perfil**. Os fundos Original, Sálvia, Areia, Névoa azul e Lavanda possuem variantes para os temas claro e escuro.
 
@@ -69,7 +76,7 @@ O projeto usa Kotlin, Jetpack Compose e Material 3. Prepare JDK 21, Android SDK 
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-O APK de teste fica em `Beta-teste/NoteMe-<versão>.apk`. Versões oficiais usam a pasta `Estável-oficial`. Consulte [a convenção de versões](VERSOES.md) para a numeração e a organização dos arquivos. No Windows, use `gradlew.bat`. A primeira compilação baixa as dependências. A instalação via ADB requer um aparelho autorizado ou emulador.
+O APK de teste fica em `Beta-teste/Vibrancy-<versão>.apk`. Versões oficiais usam a pasta `Estável-oficial`. Consulte [a convenção de versões](VERSOES.md) para a numeração e a organização dos arquivos. No Windows, use `gradlew.bat`. A primeira compilação baixa as dependências. A instalação via ADB requer um aparelho autorizado ou emulador.
 
 ## Estrutura do código
 
@@ -79,6 +86,8 @@ O APK de teste fica em `Beta-teste/NoteMe-<versão>.apk`. Versões oficiais usam
 | `MarkdownField`, `EditorTap`, `NotePreviews` | Teclado, seleção, comandos e blocos integrados |
 | `MarkdownEditing`, `MarkdownDisplay`, `MarkdownPresentation` | Inserção e remoção dos estilos, mapeamento do cursor e apresentação |
 | `EditorMarkdownParser`, `NoteEmbeds` | Análise incremental de estilos e identificação dos anexos e tarefas |
+| `EditHistory`, `EditorValue` | Histórico temporário, posição do cursor e sincronização dos campos |
+| `Note` | Modelo Markdown e contagem do texto visível |
 | `NotesViewModel` | Estado e coordenação das operações locais |
 | `NoteStore`, `DraftStore`, `NoteLibrary` | Persistência das notas, recuperação e índice de pastas |
 | `MarkdownTransfer`, `NoteArchive`, `AttachmentMaintenance` | Importação, exportação e limpeza de fotos sem referência |

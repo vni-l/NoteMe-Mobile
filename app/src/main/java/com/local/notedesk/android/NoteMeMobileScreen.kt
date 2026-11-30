@@ -27,13 +27,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -183,7 +184,7 @@ fun NoteMeMobileScreen(model: NotesViewModel, choosePhoto: () -> Unit, importPag
             topBar = {
                 TopAppBar(
                     title = {
-                        if (draft == null) NoteMeBrand(state.dark)
+                        if (draft == null) VibrancyBrand()
                     },
                     navigationIcon = {
                         if (draft != null) TextButton(onClick = { goBack() }) { Text("Voltar") }
@@ -245,7 +246,7 @@ fun NoteMeMobileScreen(model: NotesViewModel, choosePhoto: () -> Unit, importPag
                     noteUiState.SaveableStateProvider(draft.id.toString()) {
                         NoteEditor(
                             draft, state.notes, state.busy, state.dirty, state.saving, state.error != null, model,
-                            canUndo = state.canUndo, canRedo = state.canRedo,
+                            canUndo = state.canUndo, canRedo = state.canRedo, redoCaret = state.redoCaret,
                             focusNewTitle = newPageFocusId == draft.id,
                             onTitleFocusHandled = { newPageFocusId = null },
                         )
@@ -351,7 +352,7 @@ private fun ColumnScope.NoteHome(
     ) {
         Box(Modifier.padding(horizontal = 16.dp)) {
             PageField(
-                value = query, onChange = onQueryChange, hint = "Buscar nas páginas", label = "Busca",
+                value = query, onChange = { text, _ -> onQueryChange(text) }, hint = "Buscar nas páginas", label = "Busca",
                 readOnly = false, singleLine = true, style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.onFocusChanged { searchFocused = it.isFocused },
             )
@@ -431,9 +432,9 @@ private fun RecentNotes(
         homeNotes(state.notes, results, state.pinnedNoteId, searching = query.isNotBlank())
     }
     var spotlightId by rememberSaveable { mutableStateOf<String?>(null) }
-    val selected = state.notes.firstOrNull { it.id.toString() == spotlightId }
+    val selected = spotlightId?.let { id -> state.notes.firstOrNull { it.id.toString() == id } }
     var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
-    val toDelete = state.notes.firstOrNull { it.id.toString() == deleteId }
+    val toDelete = deleteId?.let { id -> state.notes.firstOrNull { it.id.toString() == id } }
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val colors = MaterialTheme.colorScheme
@@ -446,7 +447,7 @@ private fun RecentNotes(
         )
     }
     LazyColumn(state = list, contentPadding = PaddingValues(top = 12.dp, bottom = 88.dp)) {
-        items(home.pages, key = { it.id.toString() }) { note ->
+        items(home.pages, key = { it.id.toString() }, contentType = { it.id == home.featuredId }) { note ->
             val featured = note.id == home.featuredId
             val pinned = featured && home.pinnedIsFeatured
             val shape = RoundedCornerShape(if (featured) 24.dp else 12.dp)
@@ -533,9 +534,7 @@ private fun NoteCardContent(
 ) {
     val colors = MaterialTheme.colorScheme
     val date = rememberNoteDate(note)
-    val preview = rememberMarkdownExcerpt(
-        note.body, if (expanded) 640 else 160, firstLineOnly = !expanded,
-    )
+    val preview = rememberRecentPreview(note, expanded, expanded && showDetails, model.recentPreviews)
     Column(
         Modifier.padding(horizontal = if (expanded) 20.dp else 8.dp)
             .padding(vertical = if (expanded) 20.dp else 14.dp),
@@ -549,7 +548,7 @@ private fun NoteCardContent(
                     style = MaterialTheme.typography.labelMedium,
                     color = if (label == "Fixado") colors.primary else colors.onSurface.copy(alpha = 0.64f),
                 )
-                if (showDetails) FeaturedPhotos(note.body, model)
+                preview?.let { FeaturedPhotos(it.photos, model) }
             }
         }
         Text(
@@ -558,15 +557,15 @@ private fun NoteCardContent(
             maxLines = if (expanded) 2 else 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (preview.isNotBlank()) {
+        if (preview != null && preview.text.isNotBlank()) {
             Text(
-                preview, style = MaterialTheme.typography.bodyMedium,
+                preview.text, style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
                 maxLines = if (expanded && showDetails) 6 else if (expanded) 3 else 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (expanded && showDetails) FeaturedTasks(note.body)
+        preview?.let { FeaturedTasks(it.tasks) }
         if (showDetails && date != null) {
             Text(
                 date, Modifier.align(Alignment.End),
@@ -601,6 +600,7 @@ private fun NoteEditor(
     model: NotesViewModel,
     canUndo: Boolean,
     canRedo: Boolean,
+    redoCaret: EditCaret?,
     focusNewTitle: Boolean,
     onTitleFocusHandled: () -> Unit,
 ) {
@@ -617,6 +617,7 @@ private fun NoteEditor(
     val otherNotes = remember(notes, draft.id) { notes.filterNot { it.id == draft.id } }
     val keyboardVisible = rememberKeyboardVisible()
     val editorFocus = LocalFocusManager.current
+    val countCache = remember(draft.id) { mutableStateOf<NoteCountSnapshot?>(null) }
     var keyboardWasVisible by remember { mutableStateOf(false) }
     LaunchedEffect(keyboardVisible, editorFocus) {
         // Compose keeps the handle with the focused field even when its cursor brush is transparent.
@@ -627,12 +628,13 @@ private fun NoteEditor(
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(
             Modifier.widthIn(max = 680.dp).fillMaxWidth().fillMaxHeight()
-                .padding(horizontal = 8.dp, vertical = 12.dp),
+                .padding(horizontal = 8.dp).padding(top = 12.dp),
         ) {
             EditorHeader(bodyTip = bodyTip, dismissTip = { bodyTip = false })
             Spacer(Modifier.height(12.dp))
             PageField(
-                value = draft.title, onChange = { model.edit(title = it) },
+                value = draft.title, onChange = { title, cursor -> model.edit(title = title, caretOffset = cursor) },
+                redoOffset = redoCaret?.takeIf { it.inTitle }?.offset,
                 hint = "Sem título",
                 label = "Título", readOnly = busy, singleLine = true,
                 modifier = Modifier.focusRequester(titleFocus),
@@ -643,20 +645,28 @@ private fun NoteEditor(
                     letterSpacing = (-0.9).sp,
                 ),
             )
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(8.dp))
             HorizontalDivider(color = colors.onSurface.copy(alpha = 0.10f))
-            Spacer(Modifier.height(16.dp))
-            EmbeddedEditor(
-                draft = draft, notes = otherNotes, model = model, readOnly = busy,
-                cursorVisible = keyboardVisible, showPlaceholder = draft.body.isBlank(),
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontFamily = FontFamily.SansSerif, lineHeight = 28.sp,
-                ),
-                onBodyFocused = {
-                    if (model.takeFirstEditorTip(draft.id)) bodyTip = true
+            Spacer(Modifier.height(12.dp))
+            // Clip the viewport itself so restored list positions cannot draw over either bar.
+            Box(
+                Modifier.weight(1f).fillMaxWidth().drawWithContent {
+                    clipRect { this@drawWithContent.drawContent() }
                 },
-                modifier = Modifier.weight(1f).clipToBounds(),
-            )
+            ) {
+                EmbeddedEditor(
+                    draft = draft, redoOffset = redoCaret?.takeUnless { it.inTitle }?.offset,
+                    notes = otherNotes, model = model, readOnly = busy,
+                    cursorVisible = keyboardVisible, showPlaceholder = draft.body.isBlank(),
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontFamily = FontFamily.SansSerif, lineHeight = 28.sp,
+                    ),
+                    onBodyFocused = {
+                        if (model.takeFirstEditorTip(draft.id)) bodyTip = true
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
             val status = when {
                 failed -> "Falha ao salvar"
                 !draft.hasContent -> if (draft.revision == null) "Salvamento automático" else "Página vazia"
@@ -665,29 +675,32 @@ private fun NoteEditor(
                 draft.revision != null -> "Página salva"
                 else -> "Salvamento automático"
             }
+            val footerColor = colors.onSurfaceVariant.copy(alpha = EditorSecondaryAlpha)
             Row(
-                Modifier.fillMaxWidth(),
+                Modifier.fillMaxWidth().heightIn(min = 36.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (keyboardVisible) {
-                    Row {
+                    val actionSize = Modifier.size(36.dp).focusProperties { canFocus = false }
+                    val actionColors = IconButtonDefaults.iconButtonColors(contentColor = footerColor)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
                             onClick = model::undoEdit, enabled = canUndo && !busy,
-                            modifier = Modifier.focusProperties { canFocus = false },
-                        ) { Icon(painterResource(R.drawable.ic_editor_undo), contentDescription = "Desfazer", modifier = Modifier.size(20.dp)) }
+                            modifier = actionSize, colors = actionColors,
+                        ) { Icon(painterResource(R.drawable.ic_editor_undo), contentDescription = "Desfazer", modifier = Modifier.size(18.dp)) }
                         IconButton(
                             onClick = model::redoEdit, enabled = canRedo && !busy,
-                            modifier = Modifier.focusProperties { canFocus = false },
-                        ) { Icon(painterResource(R.drawable.ic_editor_redo), contentDescription = "Refazer", modifier = Modifier.size(20.dp)) }
+                            modifier = actionSize, colors = actionColors,
+                        ) { Icon(painterResource(R.drawable.ic_editor_redo), contentDescription = "Refazer", modifier = Modifier.size(18.dp)) }
                     }
                 } else {
-                    Box(Modifier.weight(1f)) { EditorCount(draft.body) }
+                    Box(Modifier.weight(1f)) { EditorCount(draft.body, countCache) }
                 }
                 Text(
                     status,
                     modifier = if (keyboardVisible) Modifier.weight(1f) else Modifier,
-                    color = colors.onSurfaceVariant,
+                    color = footerColor,
                     style = MaterialTheme.typography.labelMedium,
                     textAlign = TextAlign.End,
                 )
@@ -697,21 +710,25 @@ private fun NoteEditor(
 }
 
 @Composable
-private fun EditorCount(body: String) {
-    val count by produceState<NoteCount?>(null, body) {
+private fun EditorCount(body: String, cache: MutableState<NoteCountSnapshot?>) {
+    LaunchedEffect(body, cache) {
+        val previous = cache.value
+        if (previous?.body == body) return@LaunchedEffect
         delay(150)
-        value = withContext(Dispatchers.Default) {
-            NoteCount.of(editorSections(body).joinToString("\n") { body.substring(it.text.start, it.text.end) })
+        cache.value = withContext(Dispatchers.Default) {
+            previous?.update(body) ?: NoteCountSnapshot.of(body)
         }
     }
-    count?.let {
+    cache.value?.count?.let {
         Text(
             "${it.words} palavras · ${it.characters} caracteres",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = EditorSecondaryAlpha),
             style = MaterialTheme.typography.labelMedium,
         )
     }
 }
+
+private const val EditorSecondaryAlpha = 0.60f
 
 @Composable
 private fun EditorHeader(
@@ -730,7 +747,7 @@ private fun EditorHeader(
         Box {
             Text(
                 "Digite \"/\" para formatar",
-                color = colors.onSurfaceVariant.copy(alpha = 0.60f),
+                color = colors.onSurfaceVariant.copy(alpha = EditorSecondaryAlpha),
                 style = MaterialTheme.typography.labelSmall,
             )
             if (bodyTip) EditorTipPopup(dismissTip)
@@ -772,7 +789,7 @@ private fun EditorTipPopup(dismiss: () -> Unit) {
 @Composable
 private fun PageField(
     value: String,
-    onChange: (String) -> Unit,
+    onChange: (String, Int) -> Unit,
     hint: String?,
     label: String,
     readOnly: Boolean,
@@ -781,12 +798,18 @@ private fun PageField(
     singleLine: Boolean = false,
     placeholderAlpha: Float = 1f,
     cursorVisible: Boolean = true,
+    redoOffset: Int? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
+    var editor by rememberEditorValue(value, redoOffset)
     BasicTextField(
-        value = value,
-        onValueChange = onChange,
+        value = editor,
+        onValueChange = { next ->
+            val changed = next.text != editor.text
+            editor = next
+            if (changed) onChange(next.text, next.selection.end)
+        },
         modifier = modifier.fillMaxWidth().heightIn(min = 48.dp)
             .semantics { contentDescription = label },
         textStyle = style.copy(color = colors.onSurface),

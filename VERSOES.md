@@ -1,11 +1,11 @@
-# Versões e distribuição do NoteMe Mobile
+# Versões e distribuição do Vibrancy
 
 ## Numeração
 
 | Canal | Nome apresentado | Próximas versões | Pasta local |
 | --- | --- | --- | --- |
-| Beta de teste | NoteMe 0.13.1 | 0.13.2, 0.13.3 e seguintes | Beta-teste |
-| Oficial estável | NoteMe 0.13 | 0.14, 0.15 e seguintes | Estável-oficial |
+| Beta de teste | Vibrancy 0.13.8 | 0.13.9 e seguintes | Beta-teste |
+| Oficial estável | Vibrancy 0.13 | 0.14, 0.15 e seguintes | Estável-oficial |
 
 O terceiro componente numérico identifica uma build de teste. As betas históricas com terceiro componente zero, como 0.12.0 e 0.13.0, também pertencem ao canal de teste. A sequência de testes da série 0.13 passa a usar 0.13.1 para a antiga 0.13-beta.
 
@@ -27,7 +27,7 @@ Defina versionName e versionCode em app/build.gradle.kts e execute o comando aba
 ./gradlew testDebugUnitTest lintDebug packageUpdate
 ```
 
-A tarefa packageUpdate valida o formato numérico e seleciona a pasta pelo número de componentes. Exemplos de saída são Beta-teste/NoteMe-0.13.1.apk e Estável-oficial/NoteMe-0.13.apk. O APK intermediário do Gradle continua sendo gerado em app/build/outputs/apk/debug/app-debug.apk.
+A tarefa packageUpdate valida o formato numérico e seleciona a pasta pelo número de componentes. Exemplos de saída são Beta-teste/Vibrancy-0.13.6.apk e Estável-oficial/Vibrancy-0.13.apk. Os APKs anteriores à troca de nome conservam o prefixo NoteMe. O APK intermediário do Gradle continua sendo gerado em app/build/outputs/apk/debug/app-debug.apk.
 
 versionCode é um contador interno do Android e deve aumentar a cada atualização entregue, inclusive ao promover uma beta para oficial. Ele é independente do nome exibido. A beta 0.13.1 usa versionCode 30.
 
@@ -37,6 +37,6 @@ Alterar somente o nome do arquivo conserva a versão mostrada pelo Android. Para
 
 As releases beta usam o identificador Pre-release do GitHub e Preview no título, por exemplo NoteMe 0.13.1 — Preview. A tag acompanha o número, como v0.13.1. As versões históricas 0.12.1 e 0.13.0 também são previews, preservando suas tags e seus arquivos publicados.
 
-Versões oficiais usam dois componentes, como NoteMe 0.13 e tag v0.13. A promoção é feita após aprovação. Os links de download dos previews apontam para a tag correspondente ou para a lista de releases.
+Versões oficiais usam dois componentes, como Vibrancy 0.13 e tag v0.13. A promoção é feita após aprovação. Os links de download dos previews apontam para a tag correspondente ou para a lista de releases.
 
 O identificador Android do aplicativo é com.local.notedesk.android. Esse identificador, o certificado e o versionCode permitem atualizar uma instalação. A classificação Preview no GitHub apresenta o canal ao público.

@@ -12,8 +12,8 @@ android {
         applicationId = "com.local.notedesk.android"
         minSdk = 26
         targetSdk = 37
-        versionCode = 32
-        versionName = "0.13.3"
+        versionCode = 37
+        versionName = "0.13.8"
         resValue("string", "app_version", requireNotNull(versionName))
     }
 
@@ -47,5 +47,5 @@ tasks.register<Copy>("packageUpdate") {
     dependsOn("assembleDebug")
     from(layout.buildDirectory.file("outputs/apk/debug/app-debug.apk"))
     into(layout.projectDirectory.dir("../$distributionFolder"))
-    rename { "NoteMe-$updateVersion.apk" }
+    rename { "Vibrancy-$updateVersion.apk" }
 }

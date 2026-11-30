@@ -32,7 +32,58 @@ object Markdown {
 
 data class NoteCount(val words: Int, val characters: Int) {
     companion object {
-        private val word = Regex("[^\\s\\p{Z}]+")
-        fun of(body: String) = NoteCount(word.findAll(body).count(), body.codePointCount(0, body.length))
+        fun of(body: String): NoteCount {
+            var words = 0
+            var characters = 0
+            var hasLetter = false
+            var index = 0
+            while (index < body.length) {
+                val codePoint = body.codePointAt(index)
+                if (Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint)) {
+                    if (hasLetter) words++
+                    hasLetter = false
+                } else if (!hasLetter && Character.isLetter(codePoint)) {
+                    hasLetter = true
+                }
+                characters++
+                index += Character.charCount(codePoint)
+            }
+            return NoteCount(words + if (hasLetter) 1 else 0, characters)
+        }
+
+        /** Conta o texto da nota, incluindo tarefas e sem os controles ou cartões da interface. */
+        fun ofVisibleBody(body: String): NoteCount = ofVisibleBody(body, editorSections(body))
+
+        internal fun ofVisibleBody(body: String, sections: List<EditorSection>): NoteCount = of(buildString(body.length) {
+            fun separateBlocks() {
+                if (isNotEmpty()) append('\n')
+            }
+            for (section in sections) {
+                val text = body.substring(section.text.start, section.text.end)
+                if (text.isNotEmpty()) {
+                    separateBlocks()
+                    appendVisibleText(text)
+                }
+                val task = section.task
+                if (task != null && task.textStart < task.textEnd) {
+                    separateBlocks()
+                    append(body, task.textStart, task.textEnd)
+                }
+            }
+        })
+
+        internal fun ofVisibleText(text: String): NoteCount = of(buildString(text.length) {
+            appendVisibleText(text)
+        })
+
+        private fun StringBuilder.appendVisibleText(text: String) {
+            val display = MarkdownDisplay(markdownSpans(text))
+            var start = 0
+            for (marker in display.markers) {
+                append(text, start, marker.start)
+                start = marker.end
+            }
+            append(text, start, text.length)
+        }
     }
 }

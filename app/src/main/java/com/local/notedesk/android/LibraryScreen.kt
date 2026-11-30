@@ -98,8 +98,14 @@ internal fun LibraryScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(painterResource(R.drawable.ic_library_folder), contentDescription = null,
-                            modifier = Modifier.size(19.dp), tint = colors.primary)
+                        Icon(
+                            painterResource(
+                                if (expanded) R.drawable.ic_library_folder_open else R.drawable.ic_library_folder,
+                            ),
+                            contentDescription = null,
+                            modifier = Modifier.size(19.dp),
+                            tint = colors.primary,
+                        )
                         Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Icon(

@@ -77,7 +77,7 @@ internal fun WorkspaceSetup(
                                 )
                             }
                         }
-                        NoteMeBrand(state.dark)
+                        VibrancyBrand()
                     }
                 }
 
@@ -89,7 +89,7 @@ internal fun WorkspaceSetup(
                         (fadeIn(tween(220)) + slideInHorizontally(tween(220)) { direction * it / 8 })
                             .togetherWith(fadeOut(tween(140)))
                     },
-                    label = "Apresentação do NoteMe",
+                    label = "Apresentação do Vibrancy",
                 ) { page ->
                     Column(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 16.dp),

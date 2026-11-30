@@ -36,6 +36,41 @@ class ManualMarkupTest {
         }
     }
 
+    @Test fun openingInlineMarkersBeforeExistingPlainTextRemainLiteral() {
+        for (format in MarkdownFormat.entries.filterNot { it.isBlock }) {
+            for (offset in listOf(0, 4)) {
+                val base = if (offset == 0) "palavra" else "uma palavra"
+                for (length in 1..format.opening.length) {
+                    val input = base.replaceRange(offset, offset, format.opening.take(length))
+                    val spans = EditorMarkdownParser().parse(input)
+                    assertTrue("[$input]", spans.isEmpty())
+                    assertEquals(input, visible(input, spans))
+                    assertNull(removeDeletedMarkup(input, spans, offset + length, offset + length,
+                        input.removeRange(offset + length - 1, offset + length), offset + length - 1))
+                }
+            }
+        }
+    }
+
+    @Test fun boldTypedInFrontOfExistingWordStaysLiteralUntilClosing() {
+        val parser = EditorMarkdownParser()
+        assertEquals("abcde", visible("abcde", parser.parse("abcde")))
+        for (input in listOf("*abcde", "**abcde", "**abcde*")) {
+            assertEquals(input, visible(input, parser.parse(input)))
+        }
+        assertEquals("abcde", visible("**abcde**", parser.parse("**abcde**")))
+    }
+
+    @Test fun blockPrefixesCanFormatExistingTextButRequireContentOnAnEmptyLine() {
+        for (format in MarkdownFormat.entries.filter { it.isBlock }) {
+            val input = format.opening + "palavra"
+            assertTrue(markdownSpans(format.opening).isEmpty())
+            val span = markdownSpans(input).single()
+            assertEquals(format, span.format)
+            assertEquals("palavra", input.substring(span.contentStart, span.contentEnd))
+        }
+    }
+
     @Test fun completedManualPairsHideAndUnwrapFromEitherEnd() {
         for (format in MarkdownFormat.entries.filterNot { it.isBlock }) {
             val text = format.opening + "ação🌿" + format.closing

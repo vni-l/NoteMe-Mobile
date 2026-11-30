@@ -1,6 +1,6 @@
 # Builds de teste
 
-Esta pasta contém os APKs beta do NoteMe Mobile. A build atual para instalar é NoteMe-0.13.1.apk.
+Esta pasta contém os APKs beta do Vibrancy. A beta mais recente nesta pasta é Vibrancy-0.13.8.apk.
 
 Consulte [a convenção de versões](../VERSOES.md) para o processo de compilação e promoção. O inventário histórico registra os arquivos movidos e suas verificações SHA-256.
 

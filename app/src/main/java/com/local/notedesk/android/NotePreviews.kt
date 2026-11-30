@@ -59,6 +59,7 @@ private object ReadingScrollSpec : BringIntoViewSpec {
 @Composable
 internal fun EmbeddedEditor(
     draft: Note,
+    redoOffset: Int?,
     notes: List<Note>,
     model: NotesViewModel,
     readOnly: Boolean,
@@ -100,14 +101,14 @@ internal fun EmbeddedEditor(
         }
     }
 
-    fun replace(start: Int, end: Int, expected: String, replacement: String): Boolean {
+    fun replace(start: Int, end: Int, expected: String, replacement: String, caret: Int? = null): Boolean {
         val current = model.ui.value.draft ?: return false
         if (current.id != draft.id || model.ui.value.busy || end > current.body.length) return false
         if (start == 0 && end == current.body.length && current.body == expected) {
-            model.edit(body = replacement)
+            model.edit(body = replacement, caretOffset = caret)
         } else {
             if (!current.body.regionMatches(start, expected, 0, expected.length)) return false
-            model.edit(body = current.body.replaceRange(start, end, replacement))
+            model.edit(body = current.body.replaceRange(start, end, replacement), caretOffset = caret)
         }
         return true
     }
@@ -134,7 +135,8 @@ internal fun EmbeddedEditor(
                     val focusThisItem = focusItemVisible && index == focusIndex
                     MarkdownField(
                         text = source,
-                        onChange = { replacement ->
+                        redoOffset = redoOffset?.takeIf { it in text.start..text.end }?.minus(text.start),
+                        onChange = { replacement, cursor ->
                             val end = fieldStart + lastApplied.length
                             val body = model.ui.value.draft?.body
                             val needsLeadingLine = index > 0 && replacement.isNotEmpty() &&
@@ -143,7 +145,8 @@ internal fun EmbeddedEditor(
                                 body?.getOrNull(end) != '\n'
                             val withLeading = if (needsLeadingLine) "\n$replacement" else replacement
                             val safeReplacement = if (needsTrailingLine) "$withLeading\n" else withLeading
-                            if (replace(fieldStart, end, lastApplied, safeReplacement)) {
+                            val caret = fieldStart + cursor + if (needsLeadingLine) 1 else 0
+                            if (replace(fieldStart, end, lastApplied, safeReplacement, caret)) {
                                 if (needsLeadingLine) fieldStart++
                                 lastApplied = replacement
                             }
@@ -165,7 +168,7 @@ internal fun EmbeddedEditor(
                         onBlankTap = focusEnd,
                         onBodyFocused = onBodyFocused,
                         onEmbedInserted = { edit ->
-                            if (replace(fieldStart, fieldStart + lastApplied.length, lastApplied, edit.text)) {
+                            if (replace(fieldStart, fieldStart + lastApplied.length, lastApplied, edit.text, fieldStart + edit.cursor)) {
                                 focusAt = fieldStart + edit.cursor
                             }
                         },
@@ -184,6 +187,7 @@ internal fun EmbeddedEditor(
                         var applied by remember(taskText, task.textStart) { mutableStateOf(taskText) }
                         TaskRow(
                             text = taskText, checked = task.checked, enabled = !readOnly, style = style,
+                            redoOffset = redoOffset?.takeIf { it in task.textStart..task.textEnd }?.minus(task.textStart),
                             cursorVisible = cursorVisible,
                             viewportHeight = viewportHeight,
                             requestFocus = focusThisItem && !atEnd && target == task.textStart,
@@ -195,9 +199,10 @@ internal fun EmbeddedEditor(
                                     draft.body.substring(task.checkOffset, task.checkOffset + 1),
                                     if (checked) "x" else " ")
                             },
-                            onEdit = { value ->
+                            onEdit = { value, cursor ->
                                 val clean = value.replace('\n', ' ').replace('\r', ' ')
-                                if (replace(task.textStart, task.textStart + applied.length, applied, clean)) applied = clean
+                                if (replace(task.textStart, task.textStart + applied.length, applied, clean,
+                                        caret = task.textStart + cursor)) applied = clean
                             },
                             onRemove = { replace(task.start, task.end, fullTask, "") },
                         )
@@ -225,6 +230,7 @@ internal fun EmbeddedEditor(
 @Composable
 private fun TaskRow(
     text: String,
+    redoOffset: Int?,
     checked: Boolean,
     enabled: Boolean,
     cursorVisible: Boolean,
@@ -235,12 +241,13 @@ private fun TaskRow(
     onBlankTap: () -> Unit,
     onNext: () -> Unit,
     onChecked: (Boolean) -> Unit,
-    onEdit: (String) -> Unit,
+    onEdit: (String, Int) -> Unit,
     onRemove: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val focus = remember { FocusRequester() }
     val revealTask = remember { BringIntoViewRequester() }
+    var editor by rememberEditorValue(text, redoOffset)
     var focused by remember { mutableStateOf(false) }
     var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -260,7 +267,13 @@ private fun TaskRow(
         Checkbox(checked = checked, onCheckedChange = onChecked, enabled = enabled,
             modifier = Modifier.semantics { contentDescription = "Concluir tarefa" })
         BasicTextField(
-            value = text, onValueChange = onEdit, singleLine = true, readOnly = !enabled,
+            value = editor,
+            onValueChange = { next ->
+                val changed = next.text != editor.text
+                editor = next
+                if (changed) onEdit(next.text, next.selection.end)
+            },
+            singleLine = true, readOnly = !enabled,
             modifier = Modifier.weight(1f).redirectBlankEditorTaps(enabled && !cursorVisible, textLayout, onBlankTap)
                 .focusRequester(focus)
                 .onFocusChanged { focused = it.isFocused }
@@ -288,10 +301,7 @@ private fun TaskRow(
 }
 
 @Composable
-internal fun FeaturedTasks(body: String) {
-    val tasks by produceState(emptyList<String>(), body) {
-        value = withContext(Dispatchers.Default) { latestPendingTasks(body) }
-    }
+internal fun FeaturedTasks(tasks: List<String>) {
     if (tasks.isEmpty()) return
     val colors = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -498,10 +508,7 @@ private fun LinkedNotePreview(
 }
 
 @Composable
-internal fun FeaturedPhotos(body: String, model: NotesViewModel) {
-    val photos by produceState(PhotoSummary(), body) {
-        value = withContext(Dispatchers.Default) { featuredPhotoSummary(body) }
-    }
+internal fun FeaturedPhotos(photos: PhotoSummary, model: NotesViewModel) {
     if (photos.thumbnails.isEmpty()) return
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         for (image in photos.thumbnails) key(image.id) {

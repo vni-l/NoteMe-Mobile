@@ -111,10 +111,9 @@ internal fun editorSections(body: String): List<EditorSection> {
 internal fun latestPendingTasks(body: String): List<String> {
     if (!body.contains("- [ ] ")) return emptyList()
     val latest = ArrayDeque<String>(3)
-    for (section in editorSections(body)) {
-        val task = section.task ?: continue
-        if (task.checked) continue
-        val text = body.substring(task.textStart, task.textEnd).trim()
+    for (match in editorBlock.findAll(body)) {
+        if (match.groups[3]?.value != " ") continue
+        val text = body.substring(match.range.first + 6, match.range.last + 1).trim()
         if (text.isEmpty()) continue
         if (latest.size == 3) latest.removeFirst()
         latest.addLast(text)
@@ -122,7 +121,22 @@ internal fun latestPendingTasks(body: String): List<String> {
     return latest.reversed()
 }
 
-internal fun noteExcerpt(body: String, limit: Int, completeLastLine: Boolean = false): String = buildString {
+internal fun noteExcerpt(body: String, limit: Int, completeLastLine: Boolean = false): String {
+    // With no embedded block through the cutoff, the rest of the note cannot affect this excerpt.
+    // Keep the complete cutoff line so its Markdown delimiters can still be interpreted.
+    if (completeLastLine && limit > 0 && limit < body.length) {
+        val boundary = (limit until limit + minOf(body.length - limit, 1024)).firstOrNull { body[it] == '\n' }
+        if (boundary != null) {
+            val prefix = body.substring(0, boundary)
+            if (!prefix.contains("![Imagem](") && !prefix.contains("[Nota vinculada](") && !prefix.contains("- [")) {
+                return prefix.trim()
+            }
+        }
+    }
+    return excerptAcrossSections(body, limit, completeLastLine)
+}
+
+private fun excerptAcrossSections(body: String, limit: Int, completeLastLine: Boolean): String = buildString {
     for (section in editorSections(body)) {
         val part = section.text
         val cutoff = minOf(part.end, part.start + (limit - length))
@@ -140,6 +154,7 @@ internal fun noteExcerpt(body: String, limit: Int, completeLastLine: Boolean = f
 internal data class PhotoSummary(val thumbnails: List<NoteEmbed> = emptyList(), val remaining: Int = 0)
 
 internal fun featuredPhotoSummary(body: String): PhotoSummary {
+    if ("![Imagem](" !in body) return PhotoSummary()
     val seen = mutableSetOf<UUID>()
     val thumbnails = mutableListOf<NoteEmbed>()
     for (embed in noteEmbeds(body)) {

@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "NoteMe-Mobile"
+rootProject.name = "Vibrancy"
 include(":app")

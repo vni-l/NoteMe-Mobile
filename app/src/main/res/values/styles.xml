@@ -1,4 +1,4 @@
 <resources>
-    <string name="app_name">NoteMe</string>
+    <string name="app_name">Vibrancy</string>
     <style name="Theme.NoteMeMobile" parent="android:style/Theme.Material.Light.NoActionBar" />
 </resources>

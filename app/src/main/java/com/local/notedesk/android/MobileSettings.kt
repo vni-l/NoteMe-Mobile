@@ -79,12 +79,22 @@ internal fun MobileSettings(
                     }
                     SettingsAction("Local dos arquivos", "Ver onde as notas são armazenadas", onClick = { showLocation = true })
                 }
-                Text(
-                    "Versão ${stringResource(R.string.app_version)}",
-                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                )
+                Column(
+                    Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        "Versão ${stringResource(R.string.app_version)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                    Text(
+                        "por EmMe",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant.copy(alpha = 0.55f),
+                    )
+                }
             }
         }
     }

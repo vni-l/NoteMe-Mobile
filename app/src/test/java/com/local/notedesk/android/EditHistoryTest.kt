@@ -1,5 +1,7 @@
 package com.local.notedesk.android
 
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.Rule
@@ -18,10 +20,47 @@ class EditHistoryTest {
             history.record(current, next, time++)
             current = next
         }
-        for (expected in listOf("um dois\n", "um dois", "um ", "um", "")) {
+        for (expected in listOf("um dois\n", "um dois", "um ", "")) {
             current = requireNotNull(history.undo(current))
             assertEquals(text(expected), current)
         }
+        assertFalse(history.canUndo)
+    }
+
+    @Test fun horizontalSpacesDoNotOccupyUndoSlots() {
+        val history = EditHistory()
+        var current = text("")
+        for ((index, char) in "um    dois".withIndex()) {
+            val next = text(current.body + char)
+            history.record(current, next, index.toLong())
+            current = next
+        }
+        assertEquals(text("um    "), history.undo(current))
+        assertEquals(text(""), history.undo(text("um    ")))
+        assertFalse(history.canUndo)
+        assertEquals(text("um    "), history.redo(text(""))?.text)
+        assertEquals(current, history.redo(text("um    "))?.text)
+    }
+
+    @Test fun deletingSeparatingSpaceDoesNotCreateItsOwnUndoStep() {
+        val history = EditHistory()
+        var current = text("um dois")
+        repeat(current.body.length) { index ->
+            val next = text(current.body.dropLast(1))
+            history.record(current, next, index.toLong())
+            current = next
+        }
+        assertEquals(text("um"), history.undo(current))
+        assertEquals(text("um dois"), history.undo(text("um")))
+        assertFalse(history.canUndo)
+    }
+
+    @Test fun editingOnlyHorizontalWhitespaceDoesNotEnableUndo() {
+        val history = EditHistory()
+        val before = text("um dois")
+        val after = text("um\t  dois")
+        history.record(before, after, 0)
+        history.record(after, before, 1)
         assertFalse(history.canUndo)
     }
 
@@ -35,8 +74,59 @@ class EditHistoryTest {
         assertEquals(text("abc"), history.undo(text("a")))
         assertEquals(text(""), history.undo(text("abc")))
         assertNull(history.undo(text("")))
-        assertEquals(text("abc"), history.redo(text("")))
-        assertEquals(text("a"), history.redo(text("abc")))
+        assertEquals(text("abc"), history.redo(text(""))?.text)
+        assertEquals(text("a"), history.redo(text("abc"))?.text)
+    }
+
+    @Test fun redoRestoresCaretAfterGroupedTypingAndBeforeExistingSuffix() {
+        val history = EditHistory()
+        val before = text("Início  fim")
+        val a = text("Início c fim")
+        val b = text("Início ca fim")
+        val after = text("Início casa fim")
+        history.record(before, a, 0, EditCaret(false, 8))
+        history.record(a, b, 20, EditCaret(false, 9))
+        history.record(b, after, 40, EditCaret(false, 11))
+
+        val removed = requireNotNull(history.undo(after))
+        assertEquals(before, removed)
+        val restored = requireNotNull(history.redo(removed))
+        val editor = reconcileEditorValue(
+            TextFieldValue(removed.body, TextRange(7)),
+            restored.text.body,
+            restored.caret?.offset,
+        )
+        assertEquals(after.body, editor.text)
+        assertEquals(11, editor.selection.end)
+        assertEquals(" fim", editor.text.substring(editor.selection.end))
+        assertEquals(before, history.undo(after))
+        assertEquals(restored, history.redo(before))
+    }
+
+    @Test fun redoRetainsExactCaretForRepeatedLettersAndSeparateFields() {
+        val history = EditHistory()
+        val before = NoteEdit("Nota", "aaaa")
+        val withRepeat = before.copy(body = "aaaaa")
+        val withTitle = withRepeat.copy(title = "Nova Nota")
+        val bodyCaret = EditCaret(false, 2)
+        val titleCaret = EditCaret(true, 5)
+        history.record(before, withRepeat, 0, bodyCaret)
+        history.record(withRepeat, withTitle, 10, titleCaret)
+
+        assertEquals(withRepeat, history.undo(withTitle))
+        assertEquals(before, history.undo(withRepeat))
+        assertEquals(NoteRedo(withRepeat, bodyCaret), history.redo(before))
+        assertEquals(NoteRedo(withTitle, titleCaret), history.redo(withRepeat))
+    }
+
+    @Test fun redoIncludesTrailingSpaceWithoutAnExtraCaretStep() {
+        val history = EditHistory()
+        history.record(text(""), text("ola"), 0, EditCaret(false, 3))
+        history.record(text("ola"), text("ola "), 10, EditCaret(false, 4))
+        history.record(text("ola "), text("ola  "), 20, EditCaret(false, 5))
+        assertEquals(text(""), history.undo(text("ola  ")))
+        assertFalse(history.canUndo)
+        assertEquals(NoteRedo(text("ola  "), EditCaret(false, 5)), history.redo(text("")))
     }
 
     @Test fun retainsFiveActionsAndNewEditsInvalidateRedo() {
@@ -80,9 +170,9 @@ class EditHistoryTest {
         assertEquals(c, history.undo(d))
         assertEquals(b, history.undo(c))
         assertEquals(a, history.undo(b))
-        assertEquals(b, history.redo(a))
-        assertEquals(c, history.redo(b))
-        assertEquals(d, history.redo(c))
+        assertEquals(b, history.redo(a)?.text)
+        assertEquals(c, history.redo(b)?.text)
+        assertEquals(d, history.redo(c)?.text)
     }
 
     @Test fun restoringAnEmptiedSavedPageUsesTheCurrentDiskRevision() {
@@ -110,6 +200,6 @@ class EditHistoryTest {
         val restored = requireNotNull(history.undo(text(current)))
         assertTrue(restored.body.length > current.length)
         assertTrue(restored.body.startsWith(current))
-        assertEquals(text(current), history.redo(restored))
+        assertEquals(text(current), history.redo(restored)?.text)
     }
 }

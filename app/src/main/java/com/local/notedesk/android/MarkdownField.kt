@@ -71,7 +71,8 @@ private fun SlashIcon(icon: Int, modifier: Modifier = Modifier) {
 @Composable
 internal fun MarkdownField(
     text: String,
-    onChange: (String) -> Unit,
+    onChange: (String, Int) -> Unit,
+    redoOffset: Int?,
     readOnly: Boolean,
     cursorVisible: Boolean,
     style: TextStyle,
@@ -87,18 +88,9 @@ internal fun MarkdownField(
     importAttachment: (android.net.Uri, (NoteEmbed?) -> Unit) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    var editor by remember { mutableStateOf(TextFieldValue(text)) }
+    var editor by rememberEditorValue(text, redoOffset)
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    var acknowledgedText by remember { mutableStateOf(text) }
-    // Synchronize external edits in this composition, before another IME event can arrive.
-    // A delayed effect can otherwise put an older text back into a held deletion sequence.
-    if (acknowledgedText != text) {
-        acknowledgedText = text
-        if (editor.text != text) {
-            editor = TextFieldValue(text, selection = TextRange(editor.selection.end.coerceAtMost(text.length)))
-        }
-    }
     var slash by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(cursorVisible) { if (!cursorVisible) slash = null }
     var category by remember(slash) { mutableStateOf<SlashCategory?>(null) }
@@ -232,7 +224,7 @@ internal fun MarkdownField(
                             slash = null
                             menuMarkup = null
                             editor = TextFieldValue(deletion.text, selection = TextRange(deletion.cursor))
-                            onChange(deletion.text)
+                            onChange(deletion.text, deletion.cursor)
                             return@BasicTextField
                         }
                     }
@@ -243,7 +235,7 @@ internal fun MarkdownField(
                     editor = next
                     if (next.text != previous.text) {
                         menuMarkup = null
-                        onChange(next.text)
+                        onChange(next.text, cursor)
                     }
                 },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp)
@@ -333,7 +325,7 @@ internal fun MarkdownField(
                                         if (edit != null) {
                                             menuMarkup = MenuMarkup.inserted(edit, format)
                                             editor = TextFieldValue(edit.text, selection = TextRange(edit.cursor))
-                                            onChange(edit.text)
+                                            onChange(edit.text, edit.cursor)
                                         }
                                     },
                                 )
