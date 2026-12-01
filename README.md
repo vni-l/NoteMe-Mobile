@@ -4,6 +4,26 @@ Seu espaço pessoal para escrever, organizar ideias e conectar notas no Android.
 
 [Baixar o preview 0.13.8](https://github.com/vni-l/Vibrancy/releases/tag/v0.13.8) · [Ver versões e correções](https://github.com/vni-l/Vibrancy/releases)
 
+## O que você pode fazer
+
+- **Escrever em Markdown** com formatação ao digitar, menu `/`, desfazer e refazer por palavra e um modo de leitura que oculta os marcadores.
+- **Reunir texto, fotos, tarefas e notas vinculadas** na mesma página. Amplie imagens, abra prévias de outras notas e volte à página de origem.
+- **Organizar e encontrar ideias** com pastas, busca por título ou conteúdo e uma nota fixada em destaque com miniaturas e tarefas pendentes.
+- **Personalizar seu espaço** com nome, foto, cinco fundos e temas claro e escuro.
+- **Trabalhar offline e levar seus arquivos com você** usando importação e exportação Markdown ou um ZIP com as notas e suas fotos.
+
+## O que acontece em segundo plano
+
+| Quando você… | O Vibrancy… |
+| --- | --- |
+| Escreve ou sai do editor | Salva automaticamente e mantém um rascunho local para retomar a edição. A gravação substitui o arquivo de forma atômica e confere a revisão por SHA-256. Se houver conflito, você pode preservar a edição como outra nota. |
+| Renomeia ou move uma nota | Mantém o mesmo identificador, preservando vínculos e permitindo que notas diferentes tenham títulos iguais. |
+| Abre uma nota longa ou volta aos Recentes | Reaproveita análises de Markdown e contagens de trechos intactos quando possível. Prepara as prévias em segundo plano e as mantém em memória por nota, revisão, tipo de cartão e tema. |
+| Remove uma foto do texto | Aguarda pelo menos sete dias e confere novamente as referências nas notas e no rascunho antes de limpar a imagem privada. |
+| Exporta a coleção | Preserva os arquivos Markdown e seus caminhos relativos no ZIP. Se houver páginas ilegíveis ou imagens ausentes, pede confirmação para gerar uma cópia parcial. |
+
+As notas, fotos e preferências ficam no armazenamento privado do Android. O app funciona sem conta, e o backup automático do Android está desativado. Use a exportação para guardar uma cópia independente.
+
 ## Beta, preview e versão oficial
 
 | Canal | Exemplo | Identificação no GitHub |
@@ -15,7 +35,7 @@ O último número de uma versão com três componentes identifica a sequência d
 
 Os APKs disponíveis até o momento pertencem ao canal de teste. Consulte [as versões publicadas](https://github.com/vni-l/Vibrancy/releases) para o APK e as correções de cada preview.
 
-A partir da beta 0.13.6, o nome exibido no Android é Vibrancy. A tela de Ajustes mostra o número da versão. O identificador do aplicativo é `com.local.notedesk.android`. O contador interno `versionCode` aumenta a cada atualização, inclusive ao promover uma beta para oficial. A 0.13.1 usa o contador 30. Atualizar exige o mesmo identificador, o mesmo certificado e um contador superior ao da versão instalada.
+A partir da beta 0.13.6, o nome exibido no Android é Vibrancy. A tela de Ajustes mostra o número da versão. O identificador do aplicativo é `com.local.notedesk.android`. O contador interno `versionCode` aumenta a cada atualização, inclusive ao promover uma beta para oficial. A 0.13.8 usa o contador 37. Atualizar exige o mesmo identificador, o mesmo certificado e um contador superior ao da versão instalada.
 
 A [convenção completa](VERSOES.md) também descreve as pastas locais Beta-teste e Estável-oficial.
 
@@ -33,7 +53,7 @@ Digite `/` para abrir o menu de ferramentas. Escolha **Formatação** para negri
 
 A remoção automática de marcação atua sobre estilos reconhecidos e exclusões de um caractere com a composição do teclado encerrada. O editor realça o conjunto de formatos oferecido pelo menu.
 
-Na beta local 0.13.5, marcadores incompletos escritos manualmente permanecem literais, inclusive ao digitar `**` antes de uma palavra. A marcação completa passa a ser interpretada pelo editor. Prefixos de título, citação e lista são reconhecidos quando há conteúdo após o prefixo.
+Marcadores incompletos escritos manualmente permanecem literais, inclusive ao digitar `**` antes de uma palavra. A marcação completa passa a ser interpretada pelo editor. Prefixos de título, citação e lista são reconhecidos quando há conteúdo após o prefixo.
 
 Com o teclado aberto, as setas do rodapé desfazem e refazem até cinco ações da página. A digitação ou exclusão adjacente é agrupada por palavra, com pausa máxima de 750 ms. Espaços horizontais não criam uma ação isolada e quebras de linha encerram o grupo. Refazer recupera a posição do cursor registrada para a ação. O histórico é temporário e uma nova edição após desfazer invalida as ações de refazer.
 
@@ -87,7 +107,7 @@ O APK de teste fica em `Beta-teste/Vibrancy-<versão>.apk`. Versões oficiais us
 | `MarkdownEditing`, `MarkdownDisplay`, `MarkdownPresentation` | Inserção e remoção dos estilos, mapeamento do cursor e apresentação |
 | `EditorMarkdownParser`, `NoteEmbeds` | Análise incremental de estilos e identificação dos anexos e tarefas |
 | `EditHistory`, `EditorValue` | Histórico temporário, posição do cursor e sincronização dos campos |
-| `Note` | Modelo Markdown e contagem do texto visível |
+| `Note`, `NoteCountSnapshot`, `RecentPreviewCache` | Modelo Markdown, contagem incremental do texto visível e reutilização de prévias |
 | `NotesViewModel` | Estado e coordenação das operações locais |
 | `NoteStore`, `DraftStore`, `NoteLibrary` | Persistência das notas, recuperação e índice de pastas |
 | `MarkdownTransfer`, `NoteArchive`, `AttachmentMaintenance` | Importação, exportação e limpeza de fotos sem referência |
